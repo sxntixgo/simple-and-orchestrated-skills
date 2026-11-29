@@ -23,7 +23,7 @@
     {
       "name": "orchestration",
       "source": "./plugins/orchestration",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "description": "Claude orchestrates and reviews; opencode on a local model implements small tasks in git worktrees.",
       "category": "development",
       "keywords": [

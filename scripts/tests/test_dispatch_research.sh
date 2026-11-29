@@ -4,7 +4,8 @@
 # Every exit must end with "DISPATCH <id> exit=<rc> findings=<yes|no> log=<path>" (the skill reads it).
 # Run: bash scripts/tests/test_dispatch_research.sh
 set -uo pipefail
-DS="$(cd "$(dirname "$0")/../.." && pwd)/plugins/orchestration/skills/claude-orchestrate-research/scripts/dispatch-research.sh"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+DS="$HERE/../../plugins/orchestration/skills/claude-orchestrate-research/scripts/dispatch-research.sh"
 tmp=$(mktemp -d); sleeper=; trap '[[ -n $sleeper ]] && kill $sleeper 2>/dev/null; rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export DISPATCH_RETRY_S=0
@@ -58,6 +59,16 @@ run "no free slot -> 3" 3 no
 kill $sleeper 2>/dev/null; wait $sleeper 2>/dev/null; sleeper=
 
 ORCHESTRA_LLM_URL=http://127.0.0.1:9/v1 run "model server unreachable -> 4" 4 no
+
+# A path that answers small requests but drops large uploads (2026-11-29) must fail fast with 4,
+# not let opencode retry for minutes; a healthy server must still pass the probe.
+fake() { FAKE=$1 python3 "$HERE/fake_llm.py" > "$tmp/port" & fakepid=$!
+  for _ in $(seq 50); do [[ -s "$tmp/port" ]] && break; sleep 0.1; done; }
+export DISPATCH_LLM_PROBE_S=2
+fake stall; ORCHESTRA_LLM_URL="http://127.0.0.1:$(cat "$tmp/port")/v1" run "large upload dropped -> 4" 4 no
+kill $fakepid 2>/dev/null; wait $fakepid 2>/dev/null
+fake ok; STUB=answer ORCHESTRA_LLM_URL="http://127.0.0.1:$(cat "$tmp/port")/v1" run "large upload answered -> runs" 0 yes
+kill $fakepid 2>/dev/null; wait $fakepid 2>/dev/null; rm -f "$F"
 
 STUB=answer run "answer -> 0, findings = text after the last step" 0 yes
 [[ "$(cat $F)" == $'## Findings\nA [1]' ]] && ok "findings drop the earlier draft" || no "findings content" "$(cat $F)"

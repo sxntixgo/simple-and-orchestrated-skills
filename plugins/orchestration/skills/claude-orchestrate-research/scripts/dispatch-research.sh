@@ -40,6 +40,14 @@ if [[ -n "${ORCHESTRA_LLM_URL:-}" ]]; then
   [[ -n "$tok" && -r "$tok" ]] && auth=(-H "Authorization: Bearer $(cat "$tok")")
   code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' ${auth[@]+"${auth[@]}"} "${ORCHESTRA_LLM_URL%/}/models")
   [[ "$code" == 200 ]] || die 4 "model server answered $code"
+  # Also a large request: a broken network path can pass small requests but drop big uploads, and
+  # agent requests are big (2026-11-29: a stale route sent puck->ops through the router; bodies over
+  # ~190 KB hung, then reset after ~18 s, and opencode retried for minutes). Any answer will do.
+  probe_s="${DISPATCH_LLM_PROBE_S:-20}"
+  code=$( { printf '{"pad":"'; head -c 262144 /dev/zero | tr '\0' a; printf '"}'; } |
+    curl -s -o /dev/null -m "$probe_s" -w '%{http_code}' ${auth[@]+"${auth[@]}"} \
+      -H 'Content-Type: application/json' --data-binary @- "${ORCHESTRA_LLM_URL%/}/models")
+  [[ "$code" != 000 ]] || die 4 "model server answers small requests but not a 256 KB one (${probe_s}s): the network path drops large uploads"
 fi
 
 n=$(ls "$dir/logs/$id".*.jsonl 2>/dev/null | wc -l | tr -d ' '); n=$((n + 1))

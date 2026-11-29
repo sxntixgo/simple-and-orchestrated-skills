@@ -3,7 +3,8 @@
 # (not only opencode's) must end with the "DISPATCH <id> exit=<rc> ..." line the skill reads.
 # Does not start opencode. Run: bash scripts/tests/test_dispatch.sh
 set -uo pipefail
-DS="$(cd "$(dirname "$0")/../.." && pwd)/plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+DS="$HERE/../../plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh"
 tmp=$(mktemp -d); trap 'kill $sleeper 2>/dev/null; rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fail=0
@@ -24,6 +25,12 @@ check "no free slot -> 3" 3 r1 T1
 
 kill $sleeper 2>/dev/null; wait $sleeper 2>/dev/null
 ORCHESTRA_LLM_URL=http://127.0.0.1:9/v1 check "model server unreachable -> 4" 4 r1 T1
+
+# A path that answers small requests but drops large uploads (2026-11-29) must fail fast with 4.
+FAKE=stall python3 "$HERE/fake_llm.py" > "$tmp/port" & fakepid=$!
+for _ in $(seq 50); do [[ -s "$tmp/port" ]] && break; sleep 0.1; done
+DISPATCH_LLM_PROBE_S=2 ORCHESTRA_LLM_URL="http://127.0.0.1:$(cat "$tmp/port")/v1" check "large upload dropped -> 4" 4 r1 T1
+kill $fakepid 2>/dev/null; wait $fakepid 2>/dev/null
 
 # Startup failure (opencode 2, two runs starting at once): the first try dies with an empty
 # sessionID; dispatch keeps that log and retries. Stub opencode: fails <fails> times, then works.
