@@ -75,6 +75,10 @@ long orchestrator session is the biggest token cost, more than writing or review
      outcome (YAGNI); shared code is its own early task so later tasks reuse it (DRY).
    - **Parallel:** give tasks disjoint files so up to `concurrency` run at once, each in its own
      worktree; add a dependency only where one task truly needs another's code.
+   - **Untested tools:** a plan that relies on a tool, flag or platform behaviour the repo doesn't
+     use yet (a CLI flag, a distro package, a library option) gets a spike task first, or the spec
+     writer verifies it (it replies `BLOCKED: … UNVERIFIED` when it can't). Don't build several
+     tasks on an unproven assumption.
    - Self-check before dispatching: every requirement maps to a task; no two concurrent tasks share
      a file; every task has an exact test command. Fix the graph, then go.
 3. **Loop until every task is merged or dropped.**
@@ -92,6 +96,11 @@ long orchestrator session is the biggest token cost, more than writing or review
      Rejected → back to dispatch (attempt + 1). After
      `max_rejections` (default 3): takeover on the model ladder (full task + review notes + the
      rules TDD/YAGNI/DRY in the prompt), reviewed again, marked `taken-over` + model.
+   - `DESIGN <id> <class>` (review) or `BLOCKED: design …` (spec): the same kind of problem keeps
+     coming back, so the design is wrong, not the code. Don't dispatch again: rethink that part of
+     the plan here (structured evidence instead of parsing, fail closed, a smaller scope), rewrite
+     the task's plan section or ask the user if it changes the feature, then a fresh spec
+     (attempt + 1).
    - After every state change: update `board.md` (table + one Log line with time and outcome).
 4. **End of phase.** A subagent on `opus` reviews the whole phase (with the `code-review` skill
    if installed)
@@ -108,7 +117,7 @@ long orchestrator session is the biggest token cost, more than writing or review
   Reply with one line: the path, or `BLOCKED: <reason>`."
 - **Review:** "Use the `claude-review-merge` skill (orchestration plugin) for run `<run>`, task
   `<id>` in repo `<root>`. Reply with one line: `MERGED <id> <commit> tests=<n passed>` |
-  `REJECTED <id> attempt=<n> notes=<count>` | `TAKEOVER <id> <reason>`."
+  `REJECTED <id> attempt=<n> notes=<count>` | `DESIGN <id> <class>` | `TAKEOVER <id> <reason>`."
 If a skill isn't loaded in the subagent, tell it the SKILL.md path to read instead.
 
 ## Resuming (also: every new phase session)
@@ -126,6 +135,7 @@ Read `board.md` and the plan only. For `dispatched` tasks check whether the run 
 | More running tasks than `concurrency` | Wait; runs beyond the model server's slots only queue |
 | Merging on RESULT.md's word | Never; `claude-review-merge` runs the tests itself |
 | A fourth dispatch of the same task | Stop: after 3 rejections it's a takeover |
+| Two rejections for the same kind of bug | Design problem: rethink it (DESIGN), don't resend |
 | About to push or deploy | Don't; report it as a step for the user |
 | Reading a diff, source file or log in the orchestrator thread | Hand it to a subagent |
 | Fixing the worker's bug yourself in this thread | Send it back with notes, or takeover |

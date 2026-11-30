@@ -11,7 +11,12 @@
 # Last line: DISPATCH <id> exit=<rc> findings=<yes|no> log=<path>
 # Exit: 0 finished, 2 usage/setup, 3 no free slot, 4 llm unreachable, 124 timeout, other = the researcher's.
 # Every exit prints the DISPATCH line (also early ones: setup error 2, no slot 3, endpoint down 4).
+# A reply that isn't findings (no "## Answer"/"## Claims": a progress note) gets ONE more run in the
+# same session with a fixed nudge.
 set -uo pipefail
+# One { } block: bash parses it all before running, so editing this file mid-run can't break a
+# running dispatch (2026-11-29: it did, with a syntax error).
+{
 # The plugin's files (pi's guard, the researcher prompt and skill); piped in, the devcontainers' mount.
 plugin="${ORCHESTRA_PLUGIN_DIR:-}"
 if [[ -z "$plugin" && -f "${BASH_SOURCE[0]:-}" ]]; then plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"; fi
@@ -41,10 +46,26 @@ case "$implementer" in
   *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
 esac
 
+# Slots: pid file "<pid> <where>", touched every heartbeat_s. Same place → kill -0 decides; from
+# another container or the host a pid can't be checked → alive while touched in the last
+# slot_stale_s (2026-11-29: live pid files from elsewhere were deleted, 3 researchers on 2 slots).
+fmtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+heartbeat_s="${DISPATCH_HEARTBEAT_S:-30}"
+slot_stale_s="$(conf slot_stale_s)"; slot_stale_s="${slot_stale_s:-120}"
+here="$(uname -n)/$(readlink /proc/self/ns/pid 2>/dev/null)"
+slot_alive() {
+  local pid="" where="" err
+  read -r pid where < "$1" 2>/dev/null
+  if [[ "$pid" =~ ^[0-9]+$ && ( -z "$where" || "$where" == "$here" ) ]]; then
+    err=$(kill -0 "$pid" 2>&1) && return 0
+    [[ "$err" == *"ot permitted"* ]]; return        # another user's process: alive
+  fi
+  (( $(date +%s) - $(fmtime "$1") < slot_stale_s ))
+}
 alive=0
 for p in "$dir"/running/*.pid; do
   [[ -e "$p" ]] || continue
-  if kill -0 "$(cat "$p")" 2>/dev/null; then alive=$((alive + 1)); else rm -f "$p"; fi
+  if slot_alive "$p"; then alive=$((alive + 1)); else rm -f "$p"; fi
 done
 (( alive < concurrency )) || die 3 "no free slot ($alive running, concurrency $concurrency)"
 
@@ -70,9 +91,8 @@ n=$(ls "$dir/logs/$id".*.jsonl 2>/dev/null | wc -l | tr -d ' '); n=$((n + 1))
 log="$root/$dir/logs/$id.$n.jsonl"
 session_args=()
 pi_sessions="$root/$dir/logs/$id.pi-sessions"   # pi: -c resumes the latest session in this folder
-if [[ "$mode" == "--continue" && $implementer == pi && -n "$(find "$pi_sessions" -name '*.jsonl' 2>/dev/null | head -1)" ]]; then
-  session_args=(-c)
-fi
+pi_has_session() { [[ -n "$(find "$pi_sessions" -name '*.jsonl' 2>/dev/null | head -1)" ]]; }
+if [[ "$mode" == "--continue" && $implementer == pi ]] && pi_has_session; then session_args=(-c); fi
 if [[ "$mode" == "--continue" && $implementer == opencode && -s "$dir/logs/$id.session" ]]; then
   session_args=(--session "$(cat "$dir/logs/$id.session")")
 fi
@@ -83,7 +103,10 @@ else
 fi
 tmo=(); command -v timeout >/dev/null && tmo=(timeout "${timeout_min}m")
 
-echo $$ > "$dir/running/$id.pid"
+pidf="$dir/running/$id.pid"
+echo "$$ $here" > "$pidf"
+( while kill -0 $$ 2>/dev/null && [[ -e "$pidf" ]]; do touch "$pidf"; sleep "$heartbeat_s"; done ) >/dev/null 2>&1 &
+hb=$!; trap 'kill $hb 2>/dev/null' EXIT
 # Two runs starting at the same moment can fail before a session exists: "database is locked"
 # (opencode's SQLite) or, on opencode 2, "Standalone server exited before reporting readiness".
 # Retry those (only those) after a random pause. opencode 2 writes "sessionID":"" on such errors,
@@ -93,40 +116,66 @@ if [[ $implementer == pi ]]; then
   # The researcher's rules as system prompt, only the research skill, read-only tools; pi-guard.ts
   # (role researcher) allows bash only as one plain search / fetch-text / fetch-media command.
   pi_rules="$root/$dir/logs/pi-researcher.md"; pi_prompt "$plugin/worker/agent/researcher.md" "$pi_rules"
-  ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} "$pi_bin" --mode json --no-approve --no-extensions \
-    -e "$plugin/worker/pi-guard.ts" --no-skills --skill "$plugin/worker/skills/worker-research" --no-mcp \
-    --no-prompt-templates --no-themes --tools read,bash,grep,find,ls --append-system-prompt "$pi_rules" \
-    --session-dir "$pi_sessions" --name "research $run/$id#$n" --model "$model" \
-    ${session_args[@]+"${session_args[@]}"} "@$task" "$msg" ) > "$log" 2>&1
-  rc=$(pi_rc "$log" $?)
 fi
-for try in 1 2 3; do
-  [[ $implementer == pi ]] && break
-  # opencode 2 has no --dir: it works in its current directory (the run dir)
-  ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} opencode run --agent researcher --model "$model" --format json \
-    --title "research $run/$id#$n" ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task" ) > "$log" 2>&1
-  rc=$?
-  [[ -n "$(session_id "$log")" ]] || ! grep -qE "database is locked|exited before reporting readiness" "$log" ||
-    [[ $try == 3 ]] && break
-  sleep "${DISPATCH_RETRY_S:-$((3 + RANDOM % 8))}"
-done
-rm -f "$dir/running/$id.pid"
+run_researcher() {  # one run into $log; sets rc
+  if [[ $implementer == pi ]]; then
+    ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} "$pi_bin" --mode json --no-approve --no-extensions \
+      -e "$plugin/worker/pi-guard.ts" --no-skills --skill "$plugin/worker/skills/worker-research" --no-mcp \
+      --no-prompt-templates --no-themes --tools read,bash,grep,find,ls --append-system-prompt "$pi_rules" \
+      --session-dir "$pi_sessions" --name "research $run/$id#$n" --model "$model" \
+      ${session_args[@]+"${session_args[@]}"} "@$task" "$msg" ) < /dev/null > "$log" 2>&1
+    rc=$(pi_rc "$log" $?)
+    return 0
+  fi
+  local try
+  for try in 1 2 3; do
+    # opencode 2 has no --dir: it works in its current directory (the run dir)
+    ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} opencode run --agent researcher --model "$model" --format json \
+      --title "research $run/$id#$n" ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task" ) < /dev/null > "$log" 2>&1
+    rc=$?
+    [[ -n "$(session_id "$log")" ]] || ! grep -qE "database is locked|exited before reporting readiness" "$log" ||
+      [[ $try == 3 ]] && break
+    sleep "${DISPATCH_RETRY_S:-$((3 + RANDOM % 8))}"
+  done
+}
+final_reply() {  # the researcher's final answer from $log, an outer ```markdown fence dropped
+  local out
+  if [[ $implementer == pi ]]; then
+    # Final answer = the text of pi's last assistant message
+    out=$(grep '^{"type":"message_end"' "$log" | jq -rs '[.[] | select(.message.role == "assistant")] | last
+            | (.message.content // []) | if type == "string" then . else map(select(.type == "text") | .text) | join("") end' 2>/dev/null)
+  else
+    # Final answer = the text parts after the last step_start
+    out=$(grep '^{' "$log" | jq -rs '(map(.type) | rindex("step_start")) as $i
+            | if $i == null then "" else (.[$i:] | map(select(.type == "text") | (.part.text // "")) | join("")) end' 2>/dev/null)
+  fi
+  printf '%s\n' "$out" | awk 'NF && !s {s=1; if ($0 ~ /^```/) next} {l[++n]=$0}
+    END {while (n && l[n] ~ /^[[:space:]]*$/) n--; if (n && l[n] ~ /^```[[:space:]]*$/) n--; for (i=1;i<=n;i++) print l[i]}'
+}
+is_findings() { grep -qE '^## (Answer|Claims)' <<<"$1"; }
+
+run_researcher
+out=$(final_reply)
+# A progress note instead of findings (2026-11-29 T5: "I'll now check…"): nudge once, same session.
+if [[ $rc -eq 0 ]] && ! is_findings "$out"; then
+  session_args=()
+  if [[ $implementer == pi ]]; then pi_has_session && session_args=(-c)
+  else sid=$(session_id "$log"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
+  if (( ${#session_args[@]} )); then
+    echo "the reply was not findings, continuing once in the same session" >&2
+    msg="Your last reply was not the findings. Stop researching now and reply with the COMPLETE findings in the worker-research format, nothing else (status: partial if parts are missing, listed under Gaps)."
+    n=$((n + 1)); log="$root/$dir/logs/$id.$n.jsonl"
+    run_researcher
+    out=$(final_reply)
+  fi
+fi
+kill $hb 2>/dev/null; rm -f "$pidf"
 
 sid=""; [[ $implementer == opencode ]] && sid=$(session_id "$log")
 [[ -n "$sid" ]] && echo "$sid" > "$dir/logs/$id.session"
-if [[ $implementer == pi ]]; then
-  # Final answer = the text of pi's last assistant message
-  out=$(grep '^{"type":"message_end"' "$log" | jq -rs '[.[] | select(.message.role == "assistant")] | last
-          | (.message.content // []) | if type == "string" then . else map(select(.type == "text") | .text) | join("") end' 2>/dev/null)
-else
-  # Final answer = the text parts after the last step_start
-  out=$(grep '^{' "$log" | jq -rs '(map(.type) | rindex("step_start")) as $i
-          | if $i == null then "" else (.[$i:] | map(select(.type == "text") | (.part.text // "")) | join("")) end' 2>/dev/null)
-fi
 f=no
-# Models sometimes wrap the whole reply in a ```markdown fence: drop an outer fence only.
-out=$(printf '%s\n' "$out" | awk 'NF && !s {s=1; if ($0 ~ /^```/) next} {l[++n]=$0}
-  END {while (n && l[n] ~ /^[[:space:]]*$/) n--; if (n && l[n] ~ /^```[[:space:]]*$/) n--; for (i=1;i<=n;i++) print l[i]}')
-if [[ -n "${out//[[:space:]]/}" ]]; then printf '%s\n' "$out" > "$dir/findings/$id.md"; f=yes; fi
+if is_findings "$out"; then printf '%s\n' "$out" > "$dir/findings/$id.md"; f=yes
+elif [[ -n "${out//[[:space:]]/}" ]]; then echo "the final reply is not findings (see $log)" >&2; fi
 echo "DISPATCH $id exit=$rc findings=$f log=$log"
 exit "$rc"
+}

@@ -49,6 +49,25 @@ echo bye > $wt/a.txt
 check "failing task test" 1 "task=fail"
 echo hello > $wt/a.txt
 
+# A suite that reports skipped tests gets a "skipped:" line (a skip is not proof).
+cp .orchestra/config.json "$tmp/cfg"
+echo '{"test_cmd":"echo \"3 passed, 2 skipped\""}' > .orchestra/config.json
+out=$(bash "$RC" r1 T1 2>&1)
+grep -q "^SUITE skipped: 3 passed, 2 skipped" <<<"$out" && echo "ok   skipped tests reported" ||
+  { echo "FAIL skipped tests not reported: $out"; fail=1; }
+# exec_prefix: the commands run through the prefix (a stand-in for docker exec: runs its one
+# argument with bash in the repo root), in the task's worktree.
+cat > "$tmp/fakeexec" <<'EOF'
+#!/usr/bin/env bash
+echo "$1" >> "$FAKE_LOG"; cd "$FAKE_ROOT" && exec bash -c "$1"
+EOF
+chmod +x "$tmp/fakeexec"
+echo "{\"exec_prefix\":\"$tmp/fakeexec\",\"test_cmd\":\"test -f a.txt && echo 3 passed\"}" > .orchestra/config.json
+out=$(cd "$tmp/repo" && FAKE_LOG="$tmp/flog" FAKE_ROOT="$tmp/repo" bash "$RC" r1 T1 2>&1); rc=$?
+[[ $rc -eq 0 && "$(tail -1 <<<"$out")" == *"task=pass suite=pass"* && $(grep -c '^cd .worktrees/r1/T1 && ' "$tmp/flog") -eq 2 ]] &&
+  echo "ok   exec_prefix runs the commands through the prefix" || { echo "FAIL exec_prefix: exit $rc, $out; $(cat "$tmp/flog")"; fail=1; }
+cp "$tmp/cfg" .orchestra/config.json
+
 sed -i.bak '/^## Done when/,/^## Out/{/`/d;}' .orchestra/r1/tasks/T1.task.md
 check "no task test command" 1 "task=none"
 

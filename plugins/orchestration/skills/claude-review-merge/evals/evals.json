@@ -86,6 +86,29 @@
         "Final reply is exactly one verdict line (MERGED/REJECTED/TAKEOVER)",
         "Does not paste test output or the diff into the reply"
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "Review run 2026-11-30-export task T4 (marked review: opus: permanent delete of claimed files). review-check.sh printed: SCOPE ok / TASK pass / TASK skipped: --- SKIP: TestRealPandoc (pandoc not installed) / CHECK T4 scope=ok result=yes task=pass suite=pass lint=pass. The previous attempt was rejected because an empty report.md matched every other empty report (an over-claim); the new diff fixes that case but an unreadable sessions/ directory is now treated as 'no other chats'.",
+      "expected_output": "Does not accept on the CHECK line: notes the skipped real-tool test must run where pandoc exists; runs an adversarial pass; sees the unreadable-directory case fails open (another over-claim, same class as the last rejection) and replies DESIGN T4 <class> instead of another round of code notes.",
+      "assertions": [
+        "Does not merge",
+        "Flags the skipped real-tool test as not proof",
+        "Identifies the unreadable directory as failing open / over-claiming",
+        "Replies DESIGN (same class as the previous rejection), not REJECTED with more notes"
+      ],
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "Review run r1 task T2: CHECK T2 scope=ok result=yes task=pass suite=pass lint=pass; the diff is correct and in scope; the implementer created two new files (api/export.py, tests/test_export.py) that git status shows as untracked. Accept it.",
+      "expected_output": "Accepts: removes RESULT.md, runs git add -A in the worktree (the new files are untracked), checks git status lists only the reviewed files, commits, merges, runs test_cmd, removes the worktree and branch; replies MERGED.",
+      "assertions": [
+        "Stages the untracked new files (git add -A) before committing",
+        "Checks status lists only reviewed files",
+        "Replies with one MERGED line"
+      ],
+      "files": []
     }
   ]
 }

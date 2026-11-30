@@ -14,6 +14,9 @@ runs with the same rules (system prompt), the `worker-develop` skill and `worker
 Everything below applies to both; pi exits 0 even on model errors, so the script reads them from
 its log and reports 4 or 1 itself.
 
+With `exec_prefix` in `.orchestra/config.json` (host without the toolchain) the script re-runs
+itself through it (e.g. inside the devcontainer); run it on the host as usual. `log=` is a host path.
+
 ## Scope
 DOES: start one implementer run per task, in `.worktrees/<run>/<id>` on branch `orchestra/<run>/<id>`,
 within `concurrency`; resume the same implementer session on a send-back; report how it ended.
@@ -46,7 +49,6 @@ Does NOT: write the task (â†’ `claude-write-task`), judge or merge the result (â
 | dispatch.sh in the foreground | Background it |
 | More runs than `concurrency` | The script refuses (exit 3); respect it |
 | Editing a worktree while the implementer runs there | Wait for the exit |
-| Editing dispatch.sh while a dispatch runs | Don't: bash reads it as it runs |
 | Reading the whole JSONL log | `tail`/`grep` it |
 | A new worktree for a send-back | `--continue` |
 

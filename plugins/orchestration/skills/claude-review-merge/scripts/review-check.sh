@@ -9,7 +9,11 @@
 # for a failing command, its last 25 lines. Last line is always:
 #   CHECK <id> scope=<ok|N-out> result=<yes|no> task=<pass|fail|none> suite=<pass|fail|skip> lint=<pass|fail|skip>
 # Exit 0 when everything that ran passed and scope is clean, else 1; 2 = usage/setup error.
+# Commands that report skipped tests get a "<label> skipped:" line: a skip is not a pass.
+# .orchestra/config.json "exec_prefix" (e.g. "docker exec -u vscode -w /workspaces/app app-1 bash -lc"):
+# the commands run through it (one shell-command argument, run in the repo root); git stays here.
 set -uo pipefail
+{
 
 run="${1:-}"; id="${2:-}"
 [[ -n "$run" && -n "$id" ]] || { echo "usage: review-check.sh <run> <id>" >&2; exit 2; }
@@ -23,6 +27,9 @@ cfg=".orchestra/config.json"
 conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/null; }
 test_cmd="$(conf test_cmd)"; lint_cmd="$(conf lint_cmd)"
 tmo=(); command -v timeout >/dev/null && tmo=(timeout 20m)
+prefix=()
+[[ -f "$cfg" ]] && while IFS= read -r a; do prefix+=("$a"); done < <(jq -r '.exec_prefix // empty
+  | if type == "array" then .[] else (tostring | split(" ") | .[] | select(. != "")) end' "$cfg" 2>/dev/null)
 
 # Allowed files: the "may change:" and "may create:" lines (comma/space separated, backticks ok, globs ok).
 # An optional parenthesised qualifier may sit before the colon, e.g. "- may change (append only): x.py";
@@ -52,9 +59,17 @@ res=no; [[ -s "$wt/RESULT.md" ]] && res=yes
 # --- commands
 runc() {  # runc <label> <command>: prints one status line (+ tail on failure), sets last
   local label="$1" cmd="$2" outf rc
-  outf=$(mktemp); (cd "$wt" && ${tmo[@]+"${tmo[@]}"} bash -c "$cmd") >"$outf" 2>&1; rc=$?
+  outf=$(mktemp)
+  if (( ${#prefix[@]} )); then
+    ${tmo[@]+"${tmo[@]}"} "${prefix[@]}" "cd $(printf '%q' ".worktrees/$run/$id") && $cmd" </dev/null >"$outf" 2>&1; rc=$?
+  else
+    (cd "$wt" && ${tmo[@]+"${tmo[@]}"} bash -c "$cmd") </dev/null >"$outf" 2>&1; rc=$?
+  fi
   if (( rc == 0 )); then last=pass; echo "$label pass: $(grep -E '[0-9]+ (passed|failed|tests?)|^ok |PASS|FAIL' "$outf" | tail -2 | tr '\n' ' ' | cut -c1-200)"
   else last=fail; ok=0; echo "$label FAIL rc=$rc ($cmd), last 25 lines:"; tail -25 "$outf"; fi
+  # pytest "2 skipped", go "--- SKIP:", jest/vitest "1 skipped", t.Skip messages
+  sk=$(grep -iE '[0-9]+ skipped|--- SKIP|\bSKIP(PED)?\b' "$outf" | head -3 | cut -c1-160)
+  [[ -n "$sk" ]] && echo "$label skipped: $(tr '\n' ' ' <<<"$sk")"
   rm -f "$outf"
 }
 if [[ -n "$task_cmd" ]]; then runc TASK "$task_cmd"; t=$last; else t=none; ok=0; echo "TASK none: no \`command\` under '## Done when'"; fi
@@ -63,3 +78,4 @@ if [[ -n "$lint_cmd" ]]; then runc LINT "$lint_cmd"; l=$last; else l=skip; fi
 
 echo "CHECK $id scope=$scope result=$res task=$t suite=$s lint=$l"
 (( ok )) && exit 0 || exit 1
+}
