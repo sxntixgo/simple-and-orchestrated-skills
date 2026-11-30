@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests for plugins/orchestration/skills/claude-review-merge/scripts/review-check.sh
 # Builds a throwaway repo with one orchestration task and worktree, then checks the verdict line
-# and exit code for: a clean pass, an out-of-scope file, a failing task test, and a task with no
-# test command. Run: bash scripts/tests/test_review_check.sh
+# and exit code for: a clean pass, a qualified "may change (append only):" line, an out-of-scope
+# file, a failing task test, and a task with no test command.
+# Run: bash scripts/tests/test_review_check.sh
 set -uo pipefail
 RC="$(cd "$(dirname "$0")/../.." && pwd)/plugins/orchestration/skills/claude-review-merge/scripts/review-check.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -24,6 +25,7 @@ id: T1
 ## Files
 - may change: `src/x.py`, tests/*.py
 - may create: a.txt
+- may change (append only): notes.md
 ## Done when
 - `grep -q hello a.txt && echo "1 passed"` passes
 ## Out of scope
@@ -34,6 +36,10 @@ wt=.worktrees/r1/T1
 
 echo hello > $wt/a.txt; echo done > $wt/RESULT.md
 check "clean pass" 0 "scope=ok result=yes task=pass suite=pass lint=pass"
+
+echo note > $wt/notes.md
+check "qualified may-change line" 0 "scope=ok"
+rm -f $wt/notes.md
 
 mkdir -p $wt/other && echo x > $wt/other/y.py
 check "out-of-scope file" 1 "scope=1-out"

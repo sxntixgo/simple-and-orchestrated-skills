@@ -24,8 +24,10 @@ conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/nu
 test_cmd="$(conf test_cmd)"; lint_cmd="$(conf lint_cmd)"
 tmo=(); command -v timeout >/dev/null && tmo=(timeout 20m)
 
-# Allowed files: the "may change:" and "may create:" lines (comma/space separated, backticks ok, globs ok)
-allowed=$(grep -iE '^[[:space:]]*-[[:space:]]*may (change|create):' "$task" | sed -E 's/^[^:]*://' | tr -d '`' | tr ',' ' ')
+# Allowed files: the "may change:" and "may create:" lines (comma/space separated, backticks ok, globs ok).
+# An optional parenthesised qualifier may sit before the colon, e.g. "- may change (append only): x.py";
+# the qualifier is a note for the reviewer and is not enforced.
+allowed=$(grep -iE '^[[:space:]]*-[[:space:]]*may (change|create)( \([^)]*\))?:' "$task" | sed -E 's/^[^:]*://' | tr -d '`' | tr ',' ' ')
 # Task test command: first `...` on the lines under "## Done when"
 task_cmd=$(awk '/^## Done when/{f=1;next} /^## /{f=0} f' "$task" | grep -o '`[^`]*`' | head -1 | tr -d '`')
 
