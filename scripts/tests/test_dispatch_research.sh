@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for plugins/orchestration/skills/claude-orchestrate-research/scripts/dispatch-research.sh.
-# A stub `opencode` on PATH replays canned JSONL, so no model runs.
+# Stubs for `opencode` and `pi` on PATH replay canned JSONL, so no model runs.
 # Every exit must end with "DISPATCH <id> exit=<rc> findings=<yes|no> log=<path>" (the skill reads it).
 # Run: bash scripts/tests/test_dispatch_research.sh
 set -uo pipefail
@@ -93,5 +93,35 @@ STUB=startfail-once run "opencode 2 start failure (empty sessionID) -> retried" 
 [[ "$(cat "$tmp/calls")" == 2 ]] && ok "start failure retried once" || no "start retry count" "$(cat "$tmp/calls")"
 
 STUB=crash run "opencode exit code passed through" 7 no
+
+# implementer pi: stub pi records its args, then plays $STUB (answer | error). Findings = the text of
+# its last assistant message; a model error in the log (pi exits 0 anyway) -> 4.
+cat > "$tmp/bin/pi" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$STUB_DIR/piargs"
+sd=$(sed -n '/^--session-dir$/{n;p;}' "$STUB_DIR/piargs"); mkdir -p "$sd" && touch "$sd/s.jsonl"
+echo '{"type":"session","id":"pi-1"}'
+case "$STUB" in
+  answer) echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"draft"}]}}'
+          echo '{"type":"message_end","message":{"role":"user","content":"tool result"}}'
+          echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"## Findings\nP [1]"}]}}' ;;
+  error)  echo '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"Connection error.: bad port","content":[]}}' ;;
+esac
+EOF
+chmod +x "$tmp/bin/pi"
+echo '{"implementer":"pi"}' > runs/config.json; rm -rf runs/r1/logs "$F"
+STUB=answer run "implementer pi -> 0, findings = last assistant text" 0 yes
+[[ "$(cat $F)" == $'## Findings\nP [1]' ]] && ok "pi findings content" || no "pi findings" "$(cat $F)"
+for want in pi-guard.ts worker-research --no-approve "read,bash,grep,find,ls"; do
+  grep -qF -- "$want" "$tmp/piargs" || no "pi args" "missing $want"
+done
+grep -q "^@.*/runs/r1/tasks/T1.md$" "$tmp/piargs" && ok "pi gets the task file" || no "pi task" "no @task arg"
+grep -qx -- -c "$tmp/piargs" && no "pi first run" "resumes a session" || ok "pi first run starts fresh"
+STUB=answer run "implementer pi --continue -> 0" 0 yes r1 T1 --continue
+grep -qx -- -c "$tmp/piargs" && grep -q "Notes from review" "$tmp/piargs" && ok "pi --continue resumes its session" ||
+  no "pi --continue" "no -c / review message"
+rm -f "$F"; STUB=error run "pi model error (exit 0) -> 4" 4 no
+echo '{"implementer":"claude"}' > runs/config.json
+run "unknown implementer -> 2" 2 no
 
 exit $fail

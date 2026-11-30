@@ -1,5 +1,5 @@
 ---
-name: opencode-develop
+name: worker-develop
 description: Steps for implementing one development task from an attached task.md inside a git worktree — read, test first, change only the listed files, run the task's test command until it passes — and the RESULT.md report. Use when you are the implementer and have been given a task.md.
 ---
 
@@ -12,7 +12,8 @@ description: Steps for implementing one development task from an attached task.m
    Context. Copy its style: naming, error handling, test layout.
 3. **Run the test command once** before changing anything, to see where you start.
    If it fails for a reason unrelated to the task (missing tool, broken setup), stop: report
-   `blocked` with the error.
+   `blocked` with the error. Never install the missing tool (pip, uv, apt…) and never swap in
+   another test command: the environment is Claude's to fix.
 4. **TDD, one behaviour at a time.** Write the test for the next behaviour, run it, see it fail
    for the right reason (not an import or syntax error). Then step 5. Repeat per behaviour.
    No test-after: every behaviour change needs a test that would fail without it.
@@ -60,6 +61,7 @@ outcome: <N passed, M failed>   # copy the numbers from the output
 - Blocked: say what you tried and the exact error.
 
 ## Don't
+- Install packages or tools (pip, uv, apt), even offline or into a temporary environment.
 - Edit files outside the list, add dependencies the task doesn't name, or "fix" other things
   you notice (mention them under Questions instead).
 - Change a test so it passes instead of fixing the code.

@@ -8,7 +8,7 @@ model by default. The orchestrator still reviews the result.
 | Model | Use for | Examples |
 |---|---|---|
 | `haiku` | Mechanical, fully specified, ≤ 2 files; the spec + review notes say exactly what to change | rename/move, fix the listed failing assertion, add a validation the notes spell out, bump versions + fix lockfile |
-| `sonnet` (default) | Normal feature work: a few files, real logic, tests to write; opencode got close but kept missing edge cases | new endpoint + tests, component with state, a refactor inside one module |
+| `sonnet` (default) | Normal feature work: a few files, real logic, tests to write; the worker got close but kept missing edge cases | new endpoint + tests, component with state, a refactor inside one module |
 | `opus` | Needs judgment: design flaw in the spec, cross-cutting change, concurrency/security, a bug nobody has located after 3 attempts | auth flow, migration with data risk, flaky/race failures, untangling a wrong abstraction |
 
 Start at the lowest row that fits. If that model's result is rejected once, go up one row (never

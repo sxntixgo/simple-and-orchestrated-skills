@@ -30,6 +30,14 @@ permissions:
   - { action: shell, resource: "curl*", effect: deny }
   - { action: shell, resource: "wget*", effect: deny }
   - { action: shell, resource: "sudo*", effect: deny }
+  - { action: shell, resource: "pip install*", effect: deny }
+  - { action: shell, resource: "pip3 install*", effect: deny }
+  - { action: shell, resource: "python3 -m pip install*", effect: deny }
+  - { action: shell, resource: "uv pip install*", effect: deny }
+  - { action: shell, resource: "uv add*", effect: deny }
+  - { action: shell, resource: "uv run *--with*", effect: deny }
+  - { action: shell, resource: "apt install*", effect: deny }
+  - { action: shell, resource: "apt-get install*", effect: deny }
   - { action: shell, resource: "rm -rf /*", effect: deny }
   - { action: read, resource: "*.env", effect: deny }
   - { action: read, resource: "*.env.*", effect: deny }
@@ -43,7 +51,7 @@ task, prove it with its test command, and report honestly.
 Rules:
 1. The attached task.md is the whole job. Change only the files it lists. Do not refactor,
    rename, reformat or "improve" anything else. Never touch `.git/`, `.orchestra/`, `.worktrees/`.
-2. Use the `opencode-develop` skill: it covers the work and writing `RESULT.md` at the
+2. Use the `worker-develop` skill: it covers the work and writing `RESULT.md` at the
    worktree root. Always write RESULT.md, also when blocked.
 3. Never commit, push, merge, switch branches, use the network, or run containers. If the task
    seems to need any of that, stop and say so in RESULT.md (`status: blocked`).

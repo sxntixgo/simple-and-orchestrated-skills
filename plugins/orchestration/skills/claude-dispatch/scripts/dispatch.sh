@@ -45,12 +45,12 @@ base="$(conf base_branch)";       base="${base:-main}"
 implementer="$(conf implementer)"; implementer="${implementer:-opencode}"
 case "$implementer" in
   opencode) ;;
-  pi) pi_bin="$(command -v pi || echo "$HOME/.local/node/bin/pi")"
-      [[ -x "$pi_bin" ]] || die 2 "implementer pi: pi not found"
-      PATH="$(dirname "$pi_bin"):$PATH"   # pi's node lives next to it (~/.local/node/bin)
-      for f in pi/implementer-guard.ts opencode/agent/implementer.md opencode/skills/opencode-develop/SKILL.md; do
+  pi) for f in worker/pi.sh worker/pi-guard.ts worker/agent/implementer.md worker/skills/worker-develop/SKILL.md; do
         [[ -f "$plugin/$f" ]] || die 2 "implementer pi: missing $plugin/$f (set ORCHESTRA_PLUGIN_DIR)"
-      done ;;
+      done
+      source "$plugin/worker/pi.sh"
+      pi_find || die 2 "implementer pi: pi not found"
+      export ORCHESTRA_PI_ROLE=implementer ;;
   *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
 esac
 
@@ -108,7 +108,7 @@ fi
 if [[ "$mode" == "--continue" ]] && (( ${#session_args[@]} )); then
   msg="The task file was updated after review (see 'Notes from review'). Fix those points, rerun the task's test command, then rewrite RESULT.md."
 else
-  msg="Implement the attached task. Use the opencode-develop skill; it ends with writing RESULT.md."
+  msg="Implement the attached task. Use the worker-develop skill; it ends with writing RESULT.md."
 fi
 
 tmo=()
@@ -118,18 +118,18 @@ echo $$ > "$dir/running/$id.pid"
 
 fsize()  { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
 fmtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
-# pi has no agent files: the implementer's rules (opencode/agent/implementer.md without its
+# pi has no agent files: the implementer's rules (worker/agent/implementer.md without its
 # frontmatter) go into the system prompt, its permissions into the guard extension, and only the
-# opencode-develop skill loads. --no-approve: nothing project-local (extensions, skills) loads.
+# worker-develop skill loads. --no-approve: nothing project-local (extensions, skills) loads.
 if [[ $implementer == pi ]]; then
-  pi_prompt="$root/$dir/logs/pi-implementer.md"
-  awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {f=0; next} !f' "$plugin/opencode/agent/implementer.md" > "$pi_prompt"
+  pi_rules="$root/$dir/logs/pi-implementer.md"
+  pi_prompt "$plugin/worker/agent/implementer.md" "$pi_rules"
 fi
 implementer_cmd() {
   if [[ $implementer == pi ]]; then
-    printf '%s\0' "$pi_bin" --mode json --no-approve --no-extensions -e "$plugin/pi/implementer-guard.ts" \
-      --no-skills --skill "$plugin/opencode/skills/opencode-develop" --no-mcp --no-prompt-templates --no-themes \
-      --append-system-prompt "$pi_prompt" --session-dir "$pi_sessions" --name "$run/$id#$n" --model "$model" \
+    printf '%s\0' "$pi_bin" --mode json --no-approve --no-extensions -e "$plugin/worker/pi-guard.ts" \
+      --no-skills --skill "$plugin/worker/skills/worker-develop" --no-mcp --no-prompt-templates --no-themes \
+      --append-system-prompt "$pi_rules" --session-dir "$pi_sessions" --name "$run/$id#$n" --model "$model" \
       ${session_args[@]+"${session_args[@]}"} "@$task" "$msg"
   else
     # opencode 2 has no --dir: it works in its current directory (the worktree)
@@ -157,6 +157,7 @@ run_once() {
   done
   wait "$opid" 2>/dev/null; rc=$?
   (( stalled )) && rc=125
+  if [[ $implementer == pi && $stalled -eq 0 ]]; then rc=$(pi_rc "$log" "$rc"); fi   # pi exits 0 on model errors
   return 0
 }
 
