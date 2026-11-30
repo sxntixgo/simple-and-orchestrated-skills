@@ -52,6 +52,14 @@ if [[ -n "${ORCHESTRA_LLM_URL:-}" ]]; then
   [[ -n "$tok" && -r "$tok" ]] && auth=(-H "Authorization: Bearer $(cat "$tok")")
   code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' ${auth[@]+"${auth[@]}"} "${ORCHESTRA_LLM_URL%/}/models")
   [[ "$code" == 200 ]] || die 4 "model server answered $code"
+  # Also a large request: a broken network path can pass small requests but drop big uploads, and
+  # agent requests are big (2026-11-29: a stale route sent puck->ops through the router; bodies over
+  # ~190 KB hung, then reset after ~18 s, and opencode retried for minutes). Any answer will do.
+  probe_s="${DISPATCH_LLM_PROBE_S:-20}"
+  code=$( { printf '{"pad":"'; head -c 262144 /dev/zero | tr '\0' a; printf '"}'; } |
+    curl -s -o /dev/null -m "$probe_s" -w '%{http_code}' ${auth[@]+"${auth[@]}"} \
+      -H 'Content-Type: application/json' --data-binary @- "${ORCHESTRA_LLM_URL%/}/models")
+  [[ "$code" != 000 ]] || die 4 "model server answers small requests but not a 256 KB one (${probe_s}s): the network path drops large uploads"
 fi
 
 # Worktree
@@ -86,8 +94,9 @@ fmtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 run_once() {
   local start now size grp=()
   command -v setsid >/dev/null && grp=(setsid)     # own process group: the kill reaches its tools too
-  "${grp[@]}" "${tmo[@]}" opencode run --agent implementer --model "$model" --format json --dir "$wt" \
-    --title "$run/$id#$n" "${session_args[@]}" "$msg" -f "$task" > "$log" 2>&1 &   # -f is greedy: keep it last
+  # opencode 2 has no --dir: it works in its current directory (the worktree)
+  ( cd "$wt" && exec ${grp[@]+"${grp[@]}"} ${tmo[@]+"${tmo[@]}"} opencode run --agent implementer --model "$model" \
+    --format json --title "$run/$id#$n" ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task" ) > "$log" 2>&1 &
   local opid=$! stalled=0
   start=$(date +%s)
   while kill -0 "$opid" 2>/dev/null; do
@@ -105,10 +114,13 @@ run_once() {
   return 0
 }
 
-# Retries: opencode keeps its state in SQLite, so two runs starting at the same moment can fail with
-# "database is locked" before a session exists (up to 3 tries, random pause); a stalled run is
-# retried stall_retries times (its log kept as <log>.stalled-<k>).
-locked_tries=0; stalls=0
+# Retries: two runs starting at the same moment can fail before a session exists: "database is
+# locked" (opencode's SQLite) or, on opencode 2, "Standalone server exited before reporting
+# readiness" (2026-11-24 live check). Up to 3 tries, random pause, each failed log kept as
+# <log>.startfail-<k>. opencode 2 writes "sessionID":"" on such errors, so only a non-empty ID
+# counts as a session. A stalled run is retried stall_retries times (log kept as <log>.stalled-<k>).
+session_id() { grep -o '"sessionID":"[^"][^"]*"' "$1" | head -1 | cut -d'"' -f4; }
+start_tries=0; stalls=0
 while :; do
   run_once
   if [[ $rc -eq 125 ]]; then
@@ -116,18 +128,21 @@ while :; do
     echo "stalled (no log output: empty ${stall_empty_s}s / quiet ${stall_s}s), killed" >&2
     (( stalls > stall_retries )) && break
     mv "$log" "$log.stalled-$stalls"
-    sid=$(grep -o '"sessionID":"[^"]*"' "$log.stalled-$stalls" | head -1 | cut -d'"' -f4)
+    sid=$(session_id "$log.stalled-$stalls")
     [[ -n "$sid" ]] && session_args=(--session "$sid")
     continue
   fi
-  if ! grep -q '"sessionID"' "$log" && grep -q "database is locked" "$log" && (( ++locked_tries < 3 )); then
-    sleep $((3 + RANDOM % 8)); continue
+  if [[ -z "$(session_id "$log")" ]] &&
+     grep -qE "database is locked|exited before reporting readiness" "$log" && (( ++start_tries < 3 )); then
+    echo "opencode failed to start ($(grep -oE 'database is locked|exited before reporting readiness' "$log" | head -1)), retrying" >&2
+    mv "$log" "$log.startfail-$start_tries"
+    sleep "${DISPATCH_RETRY_S:-$((3 + RANDOM % 8))}"; continue
   fi
   break
 done
 rm -f "$dir/running/$id.pid"
 
-sid=$(grep -o '"sessionID":"[^"]*"' "$log" | head -1 | cut -d'"' -f4)
+sid=$(session_id "$log")
 [[ -n "$sid" ]] && echo "$sid" > "$dir/logs/$id.session"
 res=no; [[ -s "$wt/RESULT.md" ]] && res=yes
 echo "DISPATCH $id exit=$rc result=$res log=$log"

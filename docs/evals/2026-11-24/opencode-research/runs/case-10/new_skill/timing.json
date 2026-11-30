@@ -1,0 +1,13 @@
+{
+  "duration_ms": 852000,
+  "num_turns": 40,
+  "tool_calls": 63,
+  "exit": 0,
+  "tokens": {
+    "claude_read_est": 2282
+  },
+  "local_tokens": {
+    "total": 1787797
+  },
+  "cost_usd": null
+}
