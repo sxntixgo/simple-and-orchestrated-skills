@@ -61,6 +61,43 @@ startfail "start failure retried, then works -> 0" 1 0 yes 2
   echo "ok   failed start log kept, real session recorded" || { echo "FAIL startfail log/session"; fail=1; }
 startfail "start failure 3 times -> gives up with opencode's exit" 5 1 no 3
 
+# An empty stop (exit 0, no RESULT.md, nothing changed in the worktree) gets ONE more run in the same
+# session with a nudge; a run that changed files is left alone. Stub opencode: call 1 does nothing
+# (mode A) or only creates x.txt (mode B); from call 2 on it writes RESULT.md.
+mkdir -p "$tmp/bin2"
+cat > "$tmp/bin2/opencode" <<'EOF'
+#!/usr/bin/env bash
+n=$(( $(cat "$STUB_COUNT" 2>/dev/null || echo 0) + 1 )); echo $n > "$STUB_COUNT"
+printf '%s\n' "$@" > "$STUB_ARGS.$n"
+echo '{"type":"step_start","timestamp":1,"sessionID":"ses_e1","part":{}}'
+if (( n == 1 )) && [[ "$STUB_MODE" == B ]]; then echo change > x.txt; fi
+if (( n == 2 )); then [[ -e "$STUB_PID" ]] && echo yes > "$STUB_PIDSEEN"; fi   # the slot must still be held
+if (( n >= 2 )); then echo done > RESULT.md; fi
+exit 0
+EOF
+chmod +x "$tmp/bin2/opencode"
+emptystop() {  # emptystop <name> <mode> <want result> <want calls> <want log suffix>
+  local name=$1 mode=$2 wres=$3 wcalls=$4 wlog=$5 out rc last calls
+  rm -rf .worktrees/r1/T1 .orchestra/r1/logs; git worktree prune; git branch -qD orchestra/r1/T1 2>/dev/null
+  echo 0 > "$tmp/count"; rm -f "$tmp/eargs".* "$tmp/pidseen"
+  out=$(PATH="$tmp/bin2:$PATH" STUB_COUNT="$tmp/count" STUB_ARGS="$tmp/eargs" STUB_MODE=$mode \
+    STUB_PID="$PWD/.orchestra/r1/running/T1.pid" STUB_PIDSEEN="$tmp/pidseen" \
+    DISPATCH_POLL_S=1 bash "$DS" r1 T1 2>/dev/null); rc=$?; last=$(tail -1 <<<"$out"); calls=$(cat "$tmp/count")
+  if [[ $rc -eq 0 && "$last" == "DISPATCH T1 exit=0 result=$wres log="* && "$last" == *"$wlog" && $calls -eq $wcalls ]]; then echo "ok   $name"
+  else echo "FAIL $name: exit $rc, calls $calls, last line: $last"; fail=1; fi
+}
+# mode A: the stub only writes RESULT.md on its 2nd call, so that call must have happened.
+emptystop "empty stop -> continued once" A yes 2 /T1.2.jsonl
+grep -qx -- --session "$tmp/eargs.2" && grep -qF ses_e1 "$tmp/eargs.2" &&
+  grep -qF "You ended your turn without changing any file" "$tmp/eargs.2" &&
+  echo "ok   second run resumes the session with the nudge" ||
+  { echo "FAIL second run args: $(cat "$tmp/eargs.2" 2>/dev/null)"; fail=1; }
+[[ "$(cat "$tmp/pidseen" 2>/dev/null)" == yes ]] &&
+  echo "ok   the extra run still holds the dispatch slot" ||
+  { echo "FAIL slot freed while the extra run was going: pidseen=$(cat "$tmp/pidseen" 2>/dev/null)"; fail=1; }
+# mode B: the first run changed x.txt, so no second run and result=no.
+emptystop "stop with changes -> not continued" B no 1 /T1.1.jsonl
+
 # implementer pi: dispatch runs pi (stub) with the guard extension, the develop skill and the
 # implementer prompt; a send-back resumes pi's session with -c. The stub records its arguments.
 cat > "$tmp/bin/pi" <<'STUB'

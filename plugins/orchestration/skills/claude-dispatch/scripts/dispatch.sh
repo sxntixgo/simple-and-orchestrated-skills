@@ -162,6 +162,12 @@ run_once() {
 # <log>.startfail-<k>. opencode 2 writes "sessionID":"" on such errors, so only a non-empty ID
 # counts as a session. A stalled run is retried stall_retries times (log kept as <log>.stalled-<k>).
 session_id() { grep -o '"sessionID":"[^"][^"]*"' "$1" | head -1 | cut -d'"' -f4; }
+# Args that resume the session of the run logged in $1 (empty when that run never started one).
+set_session_args() {
+  local sid; session_args=()
+  if [[ $implementer == pi ]]; then pi_has_session && session_args=(-c)
+  else sid=$(session_id "$1"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
+}
 start_tries=0; stalls=0
 while :; do
   run_once
@@ -170,8 +176,7 @@ while :; do
     echo "stalled (no log output: empty ${stall_empty_s}s / quiet ${stall_s}s), killed" >&2
     (( stalls > stall_retries )) && break
     mv "$log" "$log.stalled-$stalls"
-    if [[ $implementer == pi ]]; then pi_has_session && session_args=(-c)
-    else sid=$(session_id "$log.stalled-$stalls"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
+    set_session_args "$log.stalled-$stalls"
     continue
   fi
   if [[ $implementer == opencode && -z "$(session_id "$log")" ]] &&
@@ -182,7 +187,17 @@ while :; do
   fi
   break
 done
-rm -f "$dir/running/$id.pid"
+# Empty stop: the implementer exited 0 without writing RESULT.md and without changing a single file
+# (seen with the local model reading files and ending its turn). Run it once more in the same session
+# with a fixed nudge. At most once per dispatch; a run that changed files is left as it is.
+if [[ $rc -eq 0 && ! -s "$wt/RESULT.md" ]] && [[ -z "$(git -C "$wt" status --porcelain)" ]]; then
+  set_session_args "$log"
+  msg="You ended your turn without changing any file or writing RESULT.md. Do the task now: make the changes, run the test command, write RESULT.md."
+  n=$((n + 1)); log="$root/$dir/logs/$id.$n.jsonl"
+  echo "ended the turn without changing anything, continuing once in the same session" >&2
+  run_once
+fi
+rm -f "$dir/running/$id.pid"   # only now: the slot stays taken until the last run ended
 
 sid=""; [[ $implementer == opencode ]] && sid=$(session_id "$log")
 [[ -n "$sid" ]] && echo "$sid" > "$dir/logs/$id.session"
