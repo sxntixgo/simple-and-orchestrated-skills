@@ -47,6 +47,7 @@ case "$implementer" in
   opencode) ;;
   pi) pi_bin="$(command -v pi || echo "$HOME/.local/node/bin/pi")"
       [[ -x "$pi_bin" ]] || die 2 "implementer pi: pi not found"
+      PATH="$(dirname "$pi_bin"):$PATH"   # pi's node lives next to it (~/.local/node/bin)
       for f in pi/implementer-guard.ts opencode/agent/implementer.md opencode/skills/opencode-develop/SKILL.md; do
         [[ -f "$plugin/$f" ]] || die 2 "implementer pi: missing $plugin/$f (set ORCHESTRA_PLUGIN_DIR)"
       done ;;
