@@ -1,11 +1,12 @@
 ---
 name: claude-orchestrate-research
-description: Researches a question in depth by splitting it into sub-questions, running several opencode researcher agents (local model) in parallel to search and read the web, documents and videos, then verifying their key claims and writing a cited report. Use when the user asks for a thorough research, survey, comparison of options or "find everything about X" that splits into independent parts, inside the research workspace.
+description: Researches a question in depth by splitting it into sub-questions, running several local-model researcher agents (opencode or pi) in parallel to search and read the web, documents and videos, then verifying their key claims and writing a cited report. Use when the user asks for a thorough research, survey, comparison of options or "find everything about X" that splits into independent parts, inside the research workspace.
 ---
 
 # Orchestrate research
 
-Claude plans, verifies and writes; opencode `researcher` agents search and read. Everything you
+Claude plans, verifies and writes; local `researcher` agents (opencode, or pi when `runs/config.json` sets `"implementer": "pi"`)
+search and read. Everything you
 need is on this page (don't open `contract.md` or the script). Run layout: `runs/<run>/brief.md`,
 `files/` (user's documents), `tasks/<id>.md` (frontmatter `id`, `run`, `attempt`; then What to
 find, Sources prefer/avoid, Freshness, Notes from review), `findings/<id>.md` (saved by the

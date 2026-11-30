@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh early exits: every exit
 # (not only opencode's) must end with the "DISPATCH <id> exit=<rc> ..." line the skill reads.
-# Does not start opencode. Run: bash scripts/tests/test_dispatch.sh
+# Uses stubs for opencode and pi. Run: bash scripts/tests/test_dispatch.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DS="$HERE/../../plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh"
@@ -59,6 +59,101 @@ startfail() {  # startfail <name> <fails> <want exit> <want result> <want tries>
 startfail "start failure retried, then works -> 0" 1 0 yes 2
 [[ -f .orchestra/r1/logs/T1.1.jsonl.startfail-1 && "$(cat .orchestra/r1/logs/T1.session)" == ses_stub1 ]] &&
   echo "ok   failed start log kept, real session recorded" || { echo "FAIL startfail log/session"; fail=1; }
+# The worktree's .git file must point back with a RELATIVE gitdir (an absolute devcontainer path in it
+# breaks git on the host). Needs git 2.48 (--relative-paths); older git: skip.
+gv=$(git --version | awk '{print $3}'); gmaj="${gv%%.*}"; gmin="${gv#*.}"; gmin="${gmin%%.*}"
+if (( gmaj > 2 || (gmaj == 2 && gmin >= 48) )); then
+  grep -q '^gitdir: \.\./' .worktrees/r1/T1/.git && echo "ok   worktree uses relative paths" ||
+    { echo "FAIL worktree uses relative paths: $(cat .worktrees/r1/T1/.git 2>/dev/null)"; fail=1; }
+else
+  echo "skip relative worktree paths (git $gv)"
+fi
 startfail "start failure 3 times -> gives up with opencode's exit" 5 1 no 3
+
+# An empty stop (exit 0, no RESULT.md, nothing changed in the worktree) gets ONE more run in the same
+# session with a nudge; a run that changed files is left alone. Stub opencode: call 1 does nothing
+# (mode A) or only creates x.txt (mode B); from call 2 on it writes RESULT.md.
+mkdir -p "$tmp/bin2"
+cat > "$tmp/bin2/opencode" <<'EOF'
+#!/usr/bin/env bash
+n=$(( $(cat "$STUB_COUNT" 2>/dev/null || echo 0) + 1 )); echo $n > "$STUB_COUNT"
+printf '%s\n' "$@" > "$STUB_ARGS.$n"
+echo '{"type":"step_start","timestamp":1,"sessionID":"ses_e1","part":{}}'
+if (( n == 1 )) && [[ "$STUB_MODE" == B ]]; then echo change > x.txt; fi
+if (( n == 2 )); then [[ -e "$STUB_PID" ]] && echo yes > "$STUB_PIDSEEN"; fi   # the slot must still be held
+if (( n >= 2 )); then echo done > RESULT.md; fi
+exit 0
+EOF
+chmod +x "$tmp/bin2/opencode"
+emptystop() {  # emptystop <name> <mode> <want result> <want calls> <want log suffix>
+  local name=$1 mode=$2 wres=$3 wcalls=$4 wlog=$5 out rc last calls
+  rm -rf .worktrees/r1/T1 .orchestra/r1/logs; git worktree prune; git branch -qD orchestra/r1/T1 2>/dev/null
+  echo 0 > "$tmp/count"; rm -f "$tmp/eargs".* "$tmp/pidseen"
+  out=$(PATH="$tmp/bin2:$PATH" STUB_COUNT="$tmp/count" STUB_ARGS="$tmp/eargs" STUB_MODE=$mode \
+    STUB_PID="$PWD/.orchestra/r1/running/T1.pid" STUB_PIDSEEN="$tmp/pidseen" \
+    DISPATCH_POLL_S=1 bash "$DS" r1 T1 2>/dev/null); rc=$?; last=$(tail -1 <<<"$out"); calls=$(cat "$tmp/count")
+  if [[ $rc -eq 0 && "$last" == "DISPATCH T1 exit=0 result=$wres log="* && "$last" == *"$wlog" && $calls -eq $wcalls ]]; then echo "ok   $name"
+  else echo "FAIL $name: exit $rc, calls $calls, last line: $last"; fail=1; fi
+}
+# mode A: the stub only writes RESULT.md on its 2nd call, so that call must have happened.
+emptystop "empty stop -> continued once" A yes 2 /T1.2.jsonl
+grep -qx -- --session "$tmp/eargs.2" && grep -qF ses_e1 "$tmp/eargs.2" &&
+  grep -qF "You ended your turn without changing any file" "$tmp/eargs.2" &&
+  echo "ok   second run resumes the session with the nudge" ||
+  { echo "FAIL second run args: $(cat "$tmp/eargs.2" 2>/dev/null)"; fail=1; }
+[[ "$(cat "$tmp/pidseen" 2>/dev/null)" == yes ]] &&
+  echo "ok   the extra run still holds the dispatch slot" ||
+  { echo "FAIL slot freed while the extra run was going: pidseen=$(cat "$tmp/pidseen" 2>/dev/null)"; fail=1; }
+# mode B: the first run changed x.txt, so no second run and result=no.
+emptystop "stop with changes -> not continued" B no 1 /T1.1.jsonl
+
+# implementer pi: dispatch runs pi (stub) with the guard extension, the develop skill and the
+# implementer prompt; a send-back resumes pi's session with -c. The stub records its arguments.
+cat > "$tmp/bin/pi" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$STUB_ARGS"
+mkdir -p "$(sed -n '/^--session-dir$/{n;p;}' "$STUB_ARGS")" && touch "$(sed -n '/^--session-dir$/{n;p;}' "$STUB_ARGS")/s1.jsonl"
+echo '{"type":"session","id":"pi-1"}'
+if [[ -n "${STUB_PI_ERR:-}" ]]; then   # pi 1.7 exits 0 on model errors; the error is only in the log
+  printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"%s"}}\n' "$STUB_PI_ERR"
+  exit 0
+fi
+echo done > RESULT.md
+STUB
+chmod +x "$tmp/bin/pi"
+echo '{"implementer":"pi"}' > .orchestra/config.json
+rm -rf .worktrees/r1/T1 .orchestra/r1/logs; git worktree prune; git branch -qD orchestra/r1/T1 2>/dev/null
+pirun() {  # pirun <name> <args...>: dispatch with the pi stub; must exit 0 with result=yes
+  local name=$1 out rc last; shift
+  out=$(PATH="$tmp/bin:$PATH" STUB_ARGS="$tmp/args" DISPATCH_POLL_S=1 bash "$DS" r1 T1 "$@" 2>&1); rc=$?
+  last=$(tail -1 <<<"$out")
+  if [[ $rc -eq 0 && "$last" == "DISPATCH T1 exit=0 result=yes log="* ]]; then echo "ok   $name"
+  else echo "FAIL $name: exit $rc, output: $out"; fail=1; fi
+}
+pirun "implementer pi -> 0"
+args=$(cat "$tmp/args")
+for want in pi-guard.ts worker-develop --no-approve --no-extensions --no-skills "/repo/.orchestra/r1/tasks/T1.task.md"; do
+  grep -qF -- "$want" <<<"$args" && { [[ $want != /* ]] || grep -q "^@.*$want$" <<<"$args"; } || { echo "FAIL pi args lack $want"; fail=1; }
+done
+grep -qx -- -c <<<"$args" && { echo "FAIL first pi run resumes a session"; fail=1; }
+grep -q "Never commit" "$(sed -n '/^--append-system-prompt$/{n;p;}' <<<"$args")" && ! grep -q '^permissions:' "$(sed -n '/^--append-system-prompt$/{n;p;}' <<<"$args")" &&
+  echo "ok   pi gets the implementer rules without their frontmatter" || { echo "FAIL pi system prompt"; fail=1; }
+pirun "implementer pi, send-back -> 0" --continue
+grep -qx -- -c "$tmp/args" && grep -q "Notes from review" "$tmp/args" && echo "ok   pi send-back resumes its session" ||
+  { echo "FAIL pi send-back did not resume"; fail=1; }
+pierr() {  # pierr <name> <errorMessage> <want exit>: pi "succeeds" with an error in its log
+  local out rc last
+  rm -rf .worktrees/r1/T1 .orchestra/r1/logs; git worktree prune; git branch -qD orchestra/r1/T1 2>/dev/null
+  out=$(PATH="$tmp/bin:$PATH" STUB_ARGS="$tmp/args" STUB_PI_ERR="$2" DISPATCH_POLL_S=1 bash "$DS" r1 T1 2>/dev/null); rc=$?
+  last=$(tail -1 <<<"$out")
+  if [[ $rc -eq $3 && "$last" == "DISPATCH T1 exit=$3 result=no log="*"/T1.1.jsonl" ]]; then echo "ok   $1"
+  else echo "FAIL $1: exit $rc, last line: $last"; fail=1; fi
+}
+pierr "pi: model server down -> 4 (not 0)" "Connection error.: bad port" 4
+pierr "pi: bad token -> 4" "401 Unauthorized" 4
+pierr "pi: other model error -> 1" "context length exceeded" 1
+echo '{"implementer":"claude"}' > .orchestra/config.json
+out=$(bash "$DS" r1 T1 --continue 2>/dev/null); [[ $? -eq 2 && "$(tail -1 <<<"$out")" == "DISPATCH T1 exit=2 result=no log=-" ]] &&
+  echo "ok   unknown implementer -> 2" || { echo "FAIL unknown implementer"; fail=1; }
 
 exit $fail

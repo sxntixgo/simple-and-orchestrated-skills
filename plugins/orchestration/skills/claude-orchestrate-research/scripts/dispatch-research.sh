@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# dispatch-research.sh — run ONE research sub-question with an opencode researcher.
+# dispatch-research.sh — run ONE research sub-question with a researcher: opencode, or pi when
+# runs/config.json sets "implementer": "pi".
 #
 #   dispatch-research.sh <run> <id>              first attempt
-#   dispatch-research.sh <run> <id> --continue   re-dispatch with review notes (same opencode session)
+#   dispatch-research.sh <run> <id> --continue   re-dispatch with review notes (same session)
 #
 # Run inside the research workspace (repo root or below), in the background.
 # Reads runs/<run>/tasks/<id>.md; writes the researcher's final answer to runs/<run>/findings/<id>.md.
 # The researcher can't write files: its last message IS the findings.
 # Last line: DISPATCH <id> exit=<rc> findings=<yes|no> log=<path>
-# Exit: 0 finished, 2 usage/setup, 3 no free slot, 4 llm unreachable, 124 timeout, other = opencode's.
+# Exit: 0 finished, 2 usage/setup, 3 no free slot, 4 llm unreachable, 124 timeout, other = the researcher's.
 # Every exit prints the DISPATCH line (also early ones: setup error 2, no slot 3, endpoint down 4).
 set -uo pipefail
+# The plugin's files (pi's guard, the researcher prompt and skill); piped in, the devcontainers' mount.
+plugin="${ORCHESTRA_PLUGIN_DIR:-}"
+if [[ -z "$plugin" && -f "${BASH_SOURCE[0]:-}" ]]; then plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"; fi
+plugin="${plugin:-/opt/skills/plugins/orchestration}"
 run="${1:-}"; id="${2:-}"; mode="${3:-}"
 die() { echo "$2" >&2; echo "DISPATCH ${id:--} exit=$1 findings=no log=-"; exit "$1"; }
 [[ -n "$run" && -n "$id" ]] || die 2 "usage: dispatch-research.sh <run> <id> [--continue]"
@@ -24,6 +29,17 @@ conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/nu
 model="$(conf model)";                 model="${model:-atlas/qwen3.8-flash-next}"
 concurrency="$(conf concurrency)";     concurrency="${concurrency:-3}"
 timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-25}"
+implementer="$(conf implementer)";     implementer="${implementer:-opencode}"
+case "$implementer" in
+  opencode) ;;
+  pi) for f in worker/pi.sh worker/pi-guard.ts worker/agent/researcher.md worker/skills/worker-research/SKILL.md; do
+        [[ -f "$plugin/$f" ]] || die 2 "implementer pi: missing $plugin/$f (set ORCHESTRA_PLUGIN_DIR)"
+      done
+      source "$plugin/worker/pi.sh"
+      pi_find || die 2 "implementer pi: pi not found"
+      export ORCHESTRA_PI_ROLE=researcher ;;
+  *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
+esac
 
 alive=0
 for p in "$dir"/running/*.pid; do
@@ -53,11 +69,17 @@ fi
 n=$(ls "$dir/logs/$id".*.jsonl 2>/dev/null | wc -l | tr -d ' '); n=$((n + 1))
 log="$root/$dir/logs/$id.$n.jsonl"
 session_args=()
-if [[ "$mode" == "--continue" && -s "$dir/logs/$id.session" ]]; then
+pi_sessions="$root/$dir/logs/$id.pi-sessions"   # pi: -c resumes the latest session in this folder
+if [[ "$mode" == "--continue" && $implementer == pi && -n "$(find "$pi_sessions" -name '*.jsonl' 2>/dev/null | head -1)" ]]; then
+  session_args=(-c)
+fi
+if [[ "$mode" == "--continue" && $implementer == opencode && -s "$dir/logs/$id.session" ]]; then
   session_args=(--session "$(cat "$dir/logs/$id.session")")
-  msg="The task file now has 'Notes from review'. Address every note (search and read more where needed), then reply with the COMPLETE findings again in the opencode-research format."
+fi
+if [[ "$mode" == "--continue" ]] && (( ${#session_args[@]} )); then
+  msg="The task file now has 'Notes from review'. Address every note (search and read more where needed), then reply with the COMPLETE findings again in the worker-research format."
 else
-  msg="Research the attached sub-question with the opencode-research skill. Your final reply must be the findings in that skill's format, nothing else."
+  msg="Research the attached sub-question with the worker-research skill. Your final reply must be the findings in that skill's format, nothing else."
 fi
 tmo=(); command -v timeout >/dev/null && tmo=(timeout "${timeout_min}m")
 
@@ -67,7 +89,19 @@ echo $$ > "$dir/running/$id.pid"
 # Retry those (only those) after a random pause. opencode 2 writes "sessionID":"" on such errors,
 # so only a non-empty ID counts as a session.
 session_id() { grep -o '"sessionID":"[^"][^"]*"' "$1" | head -1 | cut -d'"' -f4; }
+if [[ $implementer == pi ]]; then
+  # The researcher's rules as system prompt, only the research skill, read-only tools; pi-guard.ts
+  # (role researcher) allows bash only as one plain search / fetch-text / fetch-media command.
+  pi_rules="$root/$dir/logs/pi-researcher.md"; pi_prompt "$plugin/worker/agent/researcher.md" "$pi_rules"
+  ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} "$pi_bin" --mode json --no-approve --no-extensions \
+    -e "$plugin/worker/pi-guard.ts" --no-skills --skill "$plugin/worker/skills/worker-research" --no-mcp \
+    --no-prompt-templates --no-themes --tools read,bash,grep,find,ls --append-system-prompt "$pi_rules" \
+    --session-dir "$pi_sessions" --name "research $run/$id#$n" --model "$model" \
+    ${session_args[@]+"${session_args[@]}"} "@$task" "$msg" ) > "$log" 2>&1
+  rc=$(pi_rc "$log" $?)
+fi
 for try in 1 2 3; do
+  [[ $implementer == pi ]] && break
   # opencode 2 has no --dir: it works in its current directory (the run dir)
   ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} opencode run --agent researcher --model "$model" --format json \
     --title "research $run/$id#$n" ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task" ) > "$log" 2>&1
@@ -78,11 +112,17 @@ for try in 1 2 3; do
 done
 rm -f "$dir/running/$id.pid"
 
-sid=$(session_id "$log")
+sid=""; [[ $implementer == opencode ]] && sid=$(session_id "$log")
 [[ -n "$sid" ]] && echo "$sid" > "$dir/logs/$id.session"
-# Final answer = the text parts after the last step_start
-out=$(grep '^{' "$log" | jq -rs '(map(.type) | rindex("step_start")) as $i
-        | if $i == null then "" else (.[$i:] | map(select(.type == "text") | (.part.text // "")) | join("")) end' 2>/dev/null)
+if [[ $implementer == pi ]]; then
+  # Final answer = the text of pi's last assistant message
+  out=$(grep '^{"type":"message_end"' "$log" | jq -rs '[.[] | select(.message.role == "assistant")] | last
+          | (.message.content // []) | if type == "string" then . else map(select(.type == "text") | .text) | join("") end' 2>/dev/null)
+else
+  # Final answer = the text parts after the last step_start
+  out=$(grep '^{' "$log" | jq -rs '(map(.type) | rindex("step_start")) as $i
+          | if $i == null then "" else (.[$i:] | map(select(.type == "text") | (.part.text // "")) | join("")) end' 2>/dev/null)
+fi
 f=no
 # Models sometimes wrap the whole reply in a ```markdown fence: drop an outer fence only.
 out=$(printf '%s\n' "$out" | awk 'NF && !s {s=1; if ($0 ~ /^```/) next} {l[++n]=$0}

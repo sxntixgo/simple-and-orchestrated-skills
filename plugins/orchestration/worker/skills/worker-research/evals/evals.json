@@ -1,5 +1,5 @@
 {
-  "skill_name": "opencode-research",
+  "skill_name": "worker-research",
   "runner": {
     "kind": "research",
     "container": "research-research",

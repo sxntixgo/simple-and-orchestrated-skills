@@ -72,7 +72,7 @@ attempt: 1
 | Long *why*, little *what* | Cut Context to 2–6 lines |
 | A new dependency | Name it yourself, or keep it out of scope |
 | A version bump with no requirements checked | Check peers/engines; CI and Dockerfile pins are part of it |
-| Secrets, deploy, infra, live-data migrations | Mark the task for Claude, not opencode |
+| Secrets, deploy, infra, live-data migrations | Mark the task for Claude, not the worker |
 
 ## Done when
 The task file follows the format, lists files + one runnable test command, and a reader with no

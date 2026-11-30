@@ -1,5 +1,5 @@
 ---
-name: opencode-research
+name: worker-research
 description: Steps for researching one sub-question with the search, fetch-text and fetch-media commands — plan queries, pick sources, read, extract quoted claims — and the exact format of the final findings reply. Use when you are the researcher and have been given a research task file.
 ---
 

@@ -5,7 +5,7 @@ description: Fixes a GitHub repo's open Dependabot security alerts by triaging t
 
 # Fix Dependabot alerts
 
-Claude triages and reviews; opencode implements. Turn the open alerts into a few small, verifiable
+Claude triages and reviews; the local worker (opencode or pi) implements. Turn the open alerts into a few small, verifiable
 tasks (one per lockfile, one per approved major) and run them through the orchestration flow
 (`claude-write-task` → `claude-dispatch` → `claude-review-merge`). Most alerts are dev-only JS
 packages: fix them, but say plainly which reach production (runtime scope, in a deployed app).

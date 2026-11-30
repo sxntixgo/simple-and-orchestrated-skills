@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""oceval — run an opencode skill's eval cases for real, with and without the skill, on the local
-model, inside a devcontainer. Writes the same layout as abeval.py, so grading and the report reuse it:
+"""oceval — run a worker skill's eval cases for real, with and without the skill, on the local
+model, inside a devcontainer, with opencode (default) or pi (--implementer pi). Writes the same layout as abeval.py, so grading and the report reuse it:
 
-  oceval.py run --skill plugins/orchestration/opencode/skills/opencode-develop --out <dir> [--cases 1,3] [--jobs 2]
+  oceval.py run --skill plugins/orchestration/worker/skills/worker-develop --out <dir> [--cases 1,3] [--jobs 2] [--implementer pi]
   abeval.py grade  --out <dir>        # blind Claude judge, as for the Claude-side skills
   abeval.py report --out <dir>
 
@@ -15,7 +15,8 @@ evals.json for an opencode skill:
 
 Isolation: each run has its own XDG config dir (the container's opencode.json + the agent, + the
 skill only for new_skill) and its own data dir (fresh session database), and Claude Code
-skills/prompts disabled. The no-skill baseline is the agent's own prompt alone: the delta is what
+skills/prompts disabled. pi: no config dir; each run gets the agent's rules as system prompt, pi-guard.ts
+(the agent's permissions), the skill only for new_skill, --no-session and nothing project-local. The no-skill baseline is the agent's own prompt alone: the delta is what
 the skill adds. The judge gets the agent's final reply, every tool call in order, and for develop
 the diff, RESULT.md and an independent rerun of the test command.
 
@@ -27,11 +28,13 @@ import argparse, concurrent.futures as cf, json, shlex, subprocess, sys, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-AGENTS = REPO / "plugins/orchestration/opencode/agent"
+AGENTS = REPO / "plugins/orchestration/worker/agent"
+PI_GUARD = REPO / "plugins/orchestration/worker/pi-guard.ts"
+PI_PATH = "export PATH=$HOME/.local/node/bin:$PATH"  # the devcontainers install pi with its own node there
 CONFIGS = ("new_skill", "old_skill")
 MSG = {
-    "develop": "Implement the attached task. Use the opencode-develop skill; it ends with writing RESULT.md.",
-    "research": "Research the attached sub-question with the opencode-research skill. Your final reply must be the findings in that skill's format, nothing else.",
+    "develop": "Implement the attached task. Use the worker-develop skill; it ends with writing RESULT.md.",
+    "research": "Research the attached sub-question with the worker-research skill. Your final reply must be the findings in that skill's format, nothing else.",
 }
 
 
@@ -69,6 +72,29 @@ def events(log):
 def tail(s, n):
     lines = (s or "").rstrip().splitlines()
     return "\n".join(lines[-n:])
+
+
+def summarize_pi(ev):
+    """summarize() for pi's JSON events: last assistant text, tool calls (start + end), usage."""
+    ends = [e["message"] for e in ev if e.get("type") == "message_end" and (e.get("message") or {}).get("role") == "assistant"]
+    content = ends[-1].get("content") if ends else ""
+    final = content if isinstance(content, str) else "".join(p.get("text", "") for p in content or [] if p.get("type") == "text")
+    tok = sum((m.get("usage") or {}).get("input", 0) + (m.get("usage") or {}).get("output", 0) for m in ends)
+    done = {e.get("toolCallId"): e for e in ev if e.get("type") == "tool_execution_end"}
+    calls = []
+    for e in ev:
+        if e.get("type") != "tool_execution_start":
+            continue
+        tool, inp = e.get("toolName"), e.get("args") or {}
+        end = done.get(e.get("toolCallId")) or {}
+        out = "".join(c.get("text", "") for c in ((end.get("result") or {}).get("content") or []) if isinstance(c, dict))
+        if tool == "bash":
+            calls.append(f"shell `{inp.get('command', '')}`" + (" → error" if end.get("isError") else "")
+                         + ("\n```text\n" + tail(out, 8) + "\n```" if out.strip() else ""))
+        else:
+            arg = inp.get("path") or inp.get("pattern") or ""
+            calls.append(f"{tool} {arg}".strip() + (" [error]" if end.get("isError") else ""))
+    return final.strip(), calls, tok, len(ends)
 
 
 def summarize(ev):
@@ -159,14 +185,24 @@ def cmd_run(a):
     model = a.model or rn.get("model", "atlas/qwen3.8-flash-next")
     (out / "meta.json").write_text(json.dumps({
         "skill": spec["skill_name"], "skill_path": str(skill.relative_to(REPO)), "model": model,
-        "runner": f"opencode {kind} runs on {model} in the {rn['container']} devcontainer, real tools, blind Claude judge",
+        "runner": f"{a.implementer} {kind} runs on {model} in the {rn['container']} devcontainer, real tools, blind Claude judge",
         "baseline": "none", "claudemd": False, "evals_file": "",
         "new_rev": subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip() + "+worktree",
         "date": time.strftime("%Y-%m-%d"), "cases": [c["id"] for c in cases]}, indent=2) + "\n")
 
-    # one config dir per configuration: container opencode.json + agent (+ skill)
+    # one config dir per configuration: container opencode.json + agent (+ skill); for pi: the
+    # agent's rules, the guard (+ skill)
     stage = out / "stage"
     for cfg in CONFIGS:
+        if a.implementer == "pi":
+            d = stage / cfg / "pi"; d.mkdir(parents=True, exist_ok=True)
+            body = (AGENTS / f"{agent}.md").read_text().split("\n---\n", 1)[-1]   # rules without frontmatter
+            (d / "rules.md").write_text(body); (d / "pi-guard.ts").write_text(PI_GUARD.read_text())
+            if cfg == "new_skill":
+                sd = d / "skills" / skill.name; sd.mkdir(parents=True, exist_ok=True)
+                (sd / "SKILL.md").write_text((skill / "SKILL.md").read_text())
+            put(ctr, stage / cfg, f"{base}/cfg-{cfg}")
+            continue
         d = stage / cfg / "opencode"
         (d / "agent").mkdir(parents=True, exist_ok=True)
         (d / "agent" / f"{agent}.md").write_text((AGENTS / f"{agent}.md").read_text())
@@ -202,15 +238,24 @@ def cmd_run(a):
         env = (f"XDG_CONFIG_HOME={base}/cfg-{cfg} XDG_DATA_HOME={base}/data-{cfg}-{cid} "
                "OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1")
         t0 = time.time()
+        if a.implementer == "pi":
+            p = f"{base}/cfg-{cfg}/pi"
+            skill_arg = f"--skill {p}/skills/{skill.name}" if cfg == "new_skill" else ""
+            tools = "--tools read,bash,grep,find,ls" if agent == "researcher" else ""
+            r = dx(ctr, f"{PI_PATH}; cd {wt} && ORCHESTRA_PI_ROLE={agent} timeout {a.timeout_min}m pi --mode json --no-session "
+                        f"--no-approve --no-extensions -e {p}/pi-guard.ts --no-skills {skill_arg} --no-mcp --no-prompt-templates "
+                        f"--no-themes {tools} --append-system-prompt {p}/rules.md --model {model} @{taskf} "
+                        f"{shlex.quote(MSG[kind])} 2>&1", timeout=a.timeout_min * 60 + 120)
         # --standalone: a private server that reads this run's config (opencode 2 otherwise uses a shared
         # background service); opencode 2 has no --dir, it works in the current directory
-        r = dx(ctr, f"cd {wt} && {env} timeout {a.timeout_min}m opencode run --standalone --archived --agent {agent} "
+        else:
+          r = dx(ctr, f"cd {wt} && {env} timeout {a.timeout_min}m opencode run --standalone --archived --agent {agent} "
                     f"--model {model} --format json --title eval-{cid} {shlex.quote(MSG[kind])} -f {taskf} 2>&1",
                timeout=a.timeout_min * 60 + 120)
         wall = round(time.time() - t0, 1)
         (rd / "log.jsonl").write_text(r.stdout)
         ev = events(r.stdout)
-        final, calls, tok, steps = summarize(ev)
+        final, calls, tok, steps = (summarize_pi if a.implementer == "pi" else summarize)(ev)
         parts = [f"## Final reply\n{final or '(none)'}",
                  "## Tool calls, in order\n" + ("\n".join(f"{i}. {c}" for i, c in enumerate(calls, 1)) or "(none)")]
         if kind == "develop":
@@ -245,6 +290,7 @@ def main():
     r = sp.add_parser("run"); r.add_argument("--skill", required=True); r.add_argument("--out", required=True)
     r.add_argument("--cases", default=""); r.add_argument("--jobs", type=int, default=2, help="the model server serves 2 at once")
     r.add_argument("--container", default="", help="docker name prefix; default: evals.json runner.container")
+    r.add_argument("--implementer", choices=("opencode", "pi"), default="opencode")
     r.add_argument("--model", default=""); r.add_argument("--timeout-min", type=int, default=20)
     r.add_argument("--force", action="store_true", help="rerun cases that already have an answer")
     t = sp.add_parser("retime", help="recompute timing.json (Claude cost estimate) for finished runs")

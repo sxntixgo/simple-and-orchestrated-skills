@@ -5,7 +5,7 @@ Claude Code plugins, each skill small, self-contained and measured:
 | Plugin | What it is |
 |---|---|
 | **frugal-skills** (3.0.0) | 6 skills for building software: design, plan, build (TDD), debug, review, research |
-| **orchestration** (0.6.2) | Claude plans, reviews and merges; [opencode](https://opencode.ai) on a local model implements small tasks in git worktrees (also research and Dependabot fixes) |
+| **orchestration** (0.7.0) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
 | **skill-authoring** (0.2.0) | `skill-creator` and `skill-reviewer`: write lean skills and prove they help |
 
 Every skill is:
@@ -22,7 +22,7 @@ Every skill is:
 ```bash
 /plugin marketplace add sxntixgo/skills-and-orchestration
 /plugin install frugal-skills@frugal-skills
-/plugin install orchestration@frugal-skills      # optional: Claude + opencode
+/plugin install orchestration@frugal-skills      # optional: Claude + opencode/pi
 /plugin install skill-authoring@frugal-skills    # optional: to write skills
 ```
 
@@ -41,7 +41,7 @@ Run `/reload-plugins` afterwards. Skills are namespaced, e.g. `frugal-skills:cod
 
 ## orchestration
 
-Claude Code orchestrates and reviews; opencode on a local model implements. See
+Claude Code orchestrates and reviews; opencode or pi on a local model implements. See
 [`plugins/orchestration/README.md`](./plugins/orchestration/README.md). The dispatch scripts check
 the model server only when `ORCHESTRA_LLM_URL` (and optionally `ORCHESTRA_LLM_TOKEN_FILE`) is set.
 
@@ -49,9 +49,9 @@ the model server only when `ORCHESTRA_LLM_URL` (and optionally `ORCHESTRA_LLM_TO
 |---|---|
 | `claude-orchestrate-development` | plan gate → task graph → write/dispatch/review/merge loop, one session per phase |
 | `claude-write-task` | one precise task spec for the implementer |
-| `claude-dispatch` | run one task with opencode in its own worktree |
+| `claude-dispatch` | run one task with the worker (opencode or pi) in its own worktree |
 | `claude-review-merge` | check scope, tests and lint, then merge, send back or take over |
-| `claude-orchestrate-research` | split a research question across opencode researchers, verify, report |
+| `claude-orchestrate-research` | split a research question across local researchers (opencode or pi), verify, report |
 | `claude-fix-dependabot` | triage Dependabot alerts and fix them through the same loop |
 
 ## Evaluation results
@@ -59,7 +59,7 @@ the model server only when `ORCHESTRA_LLM_URL` (and optionally `ORCHESTRA_LLM_TO
 Every number comes from `scripts/evals/abeval.py`: each case runs in a fresh isolated
 `claude -p --safe-mode` (Opus), once with and once without the skill (or against the previous
 version, or another skill); a blind judge grades each answer against objective assertions and
-must quote evidence. The opencode skills run for real on the local model (`oceval.py`), graded
+must quote evidence. The worker skills run for real on the local model (`oceval.py`), graded
 by the same judge. Raw answers, gradings and timings are in [`docs/evals/`](./docs/evals/).
 
 | Round | Result | Report |
@@ -67,7 +67,7 @@ by the same judge. Raw answers, gradings and timings are in [`docs/evals/`](./do
 | Token cut, all 15 Claude-side skills (2026-11-23) | 228/256 → **250/256** assertions, **−23 %** tokens per run (−35 to −46 % where a reference file was read) | [validation-2026-11-23](./docs/validation-2026-11-23.md) |
 | Consolidation (2026-11-23) | security-review **0.00** vs no skill (twice) and writing-tests +0.08 → folded; merged code-review 33/33, software-development 41/42 | same, Round 3 |
 | Skill authoring vs CLAUDE.md and Anthropic's skill-creator (2026-11-24) | skill-reviewer **+0.40** / **+0.38**; rewritten skill-creator 17/17 vs 13/17, and the skills it writes score 19/19 on held-out cases with the smallest pages | [validation-2026-11-24](./docs/validation-2026-11-24.md) |
-| opencode skills, real runs on the local model (2026-11-24) | opencode-develop **33/34 vs 28/34** (−14 % Claude tokens to review); opencode-research **44/47 vs 16/47** (+0.74k Claude tokens per sub-question); local-model tokens are free | [validation-2026-11-24](./docs/validation-2026-11-24.md#opencode-skills-first-real-measurement-opencode-241) |
+| opencode skills, real runs on the local model (2026-11-24) | worker-develop **33/34 vs 28/34** (−14 % Claude tokens to review); worker-research **44/47 vs 16/47** (+0.74k Claude tokens per sub-question); local-model tokens are free | [validation-2026-11-24](./docs/validation-2026-11-24.md#opencode-skills-first-real-measurement-opencode-241) |
 | First baselines (2026-07-11) | process skills help (+0.19 to +0.73); knowledge-restating skills don't | [validation-2026-07-11](./docs/validation-2026-07-11.md) |
 
 The main lesson: a skill earns its tokens by encoding a **process** the model doesn't already

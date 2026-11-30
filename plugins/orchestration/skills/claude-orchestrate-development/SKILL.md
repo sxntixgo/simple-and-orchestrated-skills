@@ -1,11 +1,12 @@
 ---
 name: claude-orchestrate-development
-description: Runs a feature or plan as a set of small tasks implemented by opencode (a local model) in separate git worktrees, with Claude planning, dispatching, reviewing and merging. Use when the user asks to orchestrate, delegate implementation to opencode, or build a planned feature with Claude as orchestrator and opencode as implementor.
+description: Runs a feature or plan as a set of small tasks implemented by a local-model worker (opencode or pi) in separate git worktrees, with Claude planning, dispatching, reviewing and merging. Use when the user asks to orchestrate, delegate implementation to opencode or pi, or build a planned feature with Claude as orchestrator and a local model as implementor.
 ---
 
 # Orchestrate
 
-Claude is the orchestrator and reviewer; opencode is the implementor. You turn a plan into
+Claude is the orchestrator and reviewer; the implementer (opencode, or pi when `.orchestra/config.json`
+sets `"implementer": "pi"`) is a local model. You turn a plan into
 small tasks, hand them out, check every result, and merge. What you need is on this page; don't
 open `contract.md` or the other skills' files (the spec and review subagents read their own).
 
@@ -17,13 +18,13 @@ plan: get one first (step 0). The *design* is the user's call; only the *task gr
 This skill DOES:
 - Split a plan into tasks with dependencies and **file ownership** (no two tasks that may run
   at the same time change the same file).
-- Pick the implementer per task: opencode by default; Claude itself for tasks that are tiny,
+- Pick the implementer per task: the local worker by default; Claude itself for tasks that are tiny,
   cross-cutting, security-sensitive, or need judgment the local model lacks.
 - Drive the loop write → dispatch → review → merge, within `concurrency` from config.
 - Keep `.orchestra/<run>/board.md` current so the run can resume in a later session.
 
 This skill does NOT:
-- Write each task's text (→ `claude-write-task`), run opencode (→ `claude-dispatch`), or judge
+- Write each task's text (→ `claude-write-task`), run the worker (→ `claude-dispatch`), or judge
   a result (→ `claude-review-merge`). Use those.
 - Push, open PRs, or deploy. The user does that (or asks for it separately).
 - Ask the user to approve the task graph. Planning is your job: make it effective and efficient
@@ -34,7 +35,7 @@ This skill does NOT:
 Every turn re-reads the whole conversation, and every dispatch that finishes is a new turn. A
 long orchestrator session is the biggest token cost, more than writing or reviewing code. So:
 - **The orchestrator thread holds only the plan, `board.md` and one-line outcomes.** Never read
-  source files, diffs, test output or opencode logs here. Specs and reviews run in **subagents**
+  source files, diffs, test output or worker logs here. Specs and reviews run in **subagents**
   (Agent tool, `model` from config: `spec_model`, `review_model`); their reading stays in their
   context and only a short reply comes back. This is the one place subagents are worth it
   (measured: ~200k tokens re-read per orchestrator turn by the end of a 17-task run). Without the
@@ -43,7 +44,7 @@ long orchestrator session is the biggest token cost, more than writing or review
   in a phase-less plan): run the phase review (step 4), update `board.md`, then STOP and tell the
   user: "Phase N done. Start a new session and say: resume run `<run>`." `board.md` + the plan are
   the whole state; a fresh session re-reads ~20k tokens per turn instead of ~200k.
-- **Don't fix opencode's code inline.** Small problems go back as review notes (`--continue`);
+- **Don't fix the worker's code inline.** Small problems go back as review notes (`--continue`);
   bigger ones follow takeover. Accept-with-nits stays as it is.
 
 ## Required steps (one TodoWrite item each)
@@ -81,13 +82,13 @@ long orchestrator session is the biggest token cost, more than writing or review
      with any task currently dispatched.
    - For each: spec via a subagent running `claude-write-task` (it replies with the task path
      only), then `claude-dispatch` here. Tasks marked Claude: a subagent on the cheapest capable
-     model implements them in a worktree, then they are reviewed like opencode's.
+     model implements them in a worktree, then they are reviewed like the worker's.
      **Model ladder** (Claude tasks and takeovers): `haiku` = mechanical, fully specified, ≤ 2
      files; `sonnet` (default) = normal feature work; `opus` = judgment, security, concurrency,
      a design flaw. Start at the lowest that fits; after one rejection go up one row.
    - When a run finishes: a subagent runs `claude-review-merge` (model `review_model`, or `opus`
      for tasks marked `review: opus`) and replies with its verdict line. One review subagent at a
-     time (each may merge into `base_branch`); reviews are short next to opencode runs.
+     time (each may merge into `base_branch`); reviews are short next to worker runs.
      Rejected → back to dispatch (attempt + 1). After
      `max_rejections` (default 3): takeover on the model ladder (full task + review notes + the
      rules TDD/YAGNI/DRY in the prompt), reviewed again, marked `taken-over` + model.
@@ -98,7 +99,7 @@ long orchestrator session is the biggest token cost, more than writing or review
    across tasks, inconsistent patterns, missing integration. Findings become new tasks in the
    next phase (or a fix task now). Log it, then stop the session (see Context budget).
 5. **Finish** (last phase). All tests pass on `base_branch`; worktrees and `orchestra/*` branches
-   removed. Report: tasks by outcome (opencode first try / after send-back / taken over),
+   removed. Report: tasks by outcome (worker first try / after send-back / taken over),
    commits, test results, anything left for the user (push, deploy, follow-ups).
 
 ## Subagent prompts (keep the replies short)
@@ -127,7 +128,7 @@ Read `board.md` and the plan only. For `dispatched` tasks check whether the run 
 | A fourth dispatch of the same task | Stop: after 3 rejections it's a takeover |
 | About to push or deploy | Don't; report it as a step for the user |
 | Reading a diff, source file or log in the orchestrator thread | Hand it to a subagent |
-| Fixing opencode's bug yourself in this thread | Send it back with notes, or takeover |
+| Fixing the worker's bug yourself in this thread | Send it back with notes, or takeover |
 | A phase finished and the session continues into the next | Phase review, then stop and hand off |
 | A spec about as long as the code it asks for | Merge the task into a neighbour |
 

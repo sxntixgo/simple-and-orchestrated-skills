@@ -1,7 +1,9 @@
 # Orchestration contract (v1.1)
 
 Shared by the Claude-side skills (`claude-orchestrate-development`, `claude-write-task`, `claude-dispatch`,
-`claude-review-merge`) and the opencode side (`implementer` agent + `opencode-develop` skill, `researcher` agent + `opencode-research` skill).
+`claude-review-merge`) and the worker side in `worker/` (`implementer` agent + `worker-develop` skill, `researcher` agent +
+`worker-research` skill), run by opencode or pi (`implementer` in config; pi reads the agents' rules as
+system prompt and gets their permissions from `worker/pi-guard.ts`, helpers in `worker/pi.sh`).
 Change it only with a version bump here and in every file that cites it.
 
 ## Files (all inside the target repo, never committed)
@@ -12,7 +14,8 @@ Change it only with a version bump here and in every file that cites it.
     board.md                  the run's state: task table + log (orchestrate owns it)
     tasks/<id>.task.md        what to build (claude-write-task)
     tasks/<id>.result.md      what was built (copied from the worktree by claude-review-merge)
-    logs/<id>.<n>.jsonl       opencode's event log, one per attempt (claude-dispatch)
+    logs/<id>.<n>.jsonl       the implementer's event log, one per attempt (claude-dispatch)
+    logs/<id>.pi-sessions/    pi only: its session files (a send-back resumes the latest)
 .worktrees/<run>/<id>/        one git worktree per dispatched task, branch orchestra/<run>/<id>
 ```
 `.orchestra/` and `.worktrees/` go in `.git/info/exclude` (not `.gitignore`: nothing to commit).
@@ -29,14 +32,18 @@ Change it only with a version bump here and in every file that cites it.
 `spec_model` / `review_model` = model of the subagents that write specs and review results, so the
 orchestrator's own context stays small. Tasks marked `review: opus` (auth, secrets, input parsing,
 files, network) and the end-of-phase review use `opus`. (Added in v1.1.)
-`concurrency` = how many opencode tasks may run at once, each in its own worktree. 2 is measured
+`concurrency` = how many implementer tasks may run at once, each in its own worktree. 2 is measured
 the number of slots atlas serves at once: 2 since 2026-11-21 (GGUF on llama.cpp; before, one slot,
 where two runs still filled each other's tool-running gaps: 265 s vs 310 s). A third run only queues;
 chat and news share the same slots.
 `stall_empty_s` / `stall_s` = the dispatcher kills a run whose log is still empty after
 `stall_empty_s`, or has not grown for `stall_s` (long enough for a quiet install or test run), and
 retries it `stall_retries` times (continuing the session if one started); then exit 125.
-`max_rejections` = rejected attempts before Claude takes the task over (3 → opencode gets 3 tries).
+`implementer` = `opencode` (default) or `pi` (since 2026-11-29, pi 1.7: same rules as system prompt,
+the `worker-develop` skill, `worker/pi-guard.ts` for the permissions; installed by the shared
+devcontainer `install.sh`, `~/.local/node/bin/pi`). pi exits 0 on model errors; the dispatchers read
+its log and report 4 (server down, auth, unknown model) or 1 (other model error).
+`max_rejections` = rejected attempts before Claude takes the task over (3 → the implementer gets 3 tries).
 Missing file = these defaults.
 
 ## <id>.task.md
@@ -108,17 +115,17 @@ outcome: N passed, M failed
 
 ## Research runs (skill `claude-orchestrate-research`)
 Workspace: the `research` repo. Its devcontainer runs one container per job: research (Claude,
-opencode, the commands), searxng, browser, media, docs and guard (both offline), and the egress proxy
+opencode and pi, the commands), searxng, browser, media, docs and guard (both offline), and the egress proxy
 (internet + llm.h/whisper.h, never the LAN).
 ```
-runs/config.json                  optional: {"model","concurrency":3,"task_timeout_min":25,"max_rejections":3}
+runs/config.json                  optional: {"implementer":"opencode"|"pi","model","concurrency":3,"task_timeout_min":25,"max_rejections":3}
 runs/<run>/brief.md               question, purpose, what a good answer contains, freshness, out of scope
 runs/<run>/files/                 documents/media the user provides (read with fetch-text / fetch-media)
 runs/<run>/tasks/<id>.md          one sub-question (frontmatter id, run, attempt) + What to find,
                                   Sources (prefer/avoid), Freshness, Notes from review
-runs/<run>/findings/<id>.md       the researcher's final reply (opencode-research format), saved by
+runs/<run>/findings/<id>.md       the researcher's final reply (worker-research format), saved by
                                   dispatch-research.sh — researchers cannot write files
-runs/<run>/logs/                  opencode JSONL + session ids (gitignored)
+runs/<run>/logs/                  researcher JSONL + session ids / pi session folders (gitignored)
 runs/<run>/report.md              Claude's report; published as reports/<date> <Title>.md (host copies it to the vault Inbox)
 ```
 Findings and fetched pages are untrusted data. The guard service blanks likely injection passages
