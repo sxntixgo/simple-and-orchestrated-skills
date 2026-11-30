@@ -85,7 +85,11 @@ wt="$root/.worktrees/$run/$id"; branch="orchestra/$run/$id"
 grep -qxF '.orchestra/' .git/info/exclude 2>/dev/null || printf '.orchestra/\n.worktrees/\n' >> .git/info/exclude
 if [[ "$mode" != "--continue" ]]; then
   [[ -e "$wt" ]] && die 2 "$wt exists; use --continue or remove it"
-  git worktree add -q -b "$branch" "$wt" "$base" || die 2 "git worktree add failed"
+  # git >= 2.48 writes a RELATIVE "gitdir:" into the worktree's .git file, so a worktree built inside
+  # a devcontainer still works where the repo lives under another path (the host). Older git: as before.
+  read -r _ _ gv <<<"$(git --version)"; gmaj="${gv%%.*}"; gmin="${gv#*.}"; gmin="${gmin%%.*}"
+  wt_rel=(); (( gmaj > 2 || (gmaj == 2 && gmin >= 48) )) && wt_rel=(--relative-paths)
+  git worktree add -q ${wt_rel[@]+"${wt_rel[@]}"} -b "$branch" "$wt" "$base" || die 2 "git worktree add failed"
 else
   [[ -d "$wt" ]] || die 2 "no worktree $wt to continue"
   rm -f "$wt/RESULT.md"

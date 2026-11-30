@@ -59,6 +59,15 @@ startfail() {  # startfail <name> <fails> <want exit> <want result> <want tries>
 startfail "start failure retried, then works -> 0" 1 0 yes 2
 [[ -f .orchestra/r1/logs/T1.1.jsonl.startfail-1 && "$(cat .orchestra/r1/logs/T1.session)" == ses_stub1 ]] &&
   echo "ok   failed start log kept, real session recorded" || { echo "FAIL startfail log/session"; fail=1; }
+# The worktree's .git file must point back with a RELATIVE gitdir (an absolute devcontainer path in it
+# breaks git on the host). Needs git 2.48 (--relative-paths); older git: skip.
+gv=$(git --version | awk '{print $3}'); gmaj="${gv%%.*}"; gmin="${gv#*.}"; gmin="${gmin%%.*}"
+if (( gmaj > 2 || (gmaj == 2 && gmin >= 48) )); then
+  grep -q '^gitdir: \.\./' .worktrees/r1/T1/.git && echo "ok   worktree uses relative paths" ||
+    { echo "FAIL worktree uses relative paths: $(cat .worktrees/r1/T1/.git 2>/dev/null)"; fail=1; }
+else
+  echo "skip relative worktree paths (git $gv)"
+fi
 startfail "start failure 3 times -> gives up with opencode's exit" 5 1 no 3
 
 # An empty stop (exit 0, no RESULT.md, nothing changed in the worktree) gets ONE more run in the same
