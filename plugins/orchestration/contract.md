@@ -36,6 +36,9 @@ chat and news share the same slots.
 `stall_empty_s` / `stall_s` = the dispatcher kills a run whose log is still empty after
 `stall_empty_s`, or has not grown for `stall_s` (long enough for a quiet install or test run), and
 retries it `stall_retries` times (continuing the session if one started); then exit 125.
+`implementer` = `opencode` (default) or `pi` (trial since 2026-11-29: pi 1.7 with the same rules as
+system prompt, the `opencode-develop` skill and `pi/implementer-guard.ts` for the permissions; pi must
+be installed in the container, `~/.local/node/bin/pi` is found too).
 `max_rejections` = rejected attempts before Claude takes the task over (3 → opencode gets 3 tries).
 Missing file = these defaults.
 

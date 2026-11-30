@@ -8,6 +8,11 @@ description: Sends one written task.md to opencode (the implementer, on a local 
 Runs `scripts/dispatch.sh` (in this skill's base directory). Everything you need is on this
 page: don't open the script or `contract.md`.
 
+The implementer is opencode unless `.orchestra/config.json` sets `"implementer": "pi"`. Then pi
+runs with the same rules (system prompt), the `opencode-develop` skill and `pi/implementer-guard.ts`
+(blocks commits, branch changes, network, containers, writes outside the worktree). Everything
+below applies to both.
+
 ## Scope
 DOES: start one opencode run per task, in `.worktrees/<run>/<id>` on branch `orchestra/<run>/<id>`,
 within `concurrency`; resume the same opencode session on a send-back; report how it ended.

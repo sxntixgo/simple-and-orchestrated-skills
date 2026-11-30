@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh early exits: every exit
 # (not only opencode's) must end with the "DISPATCH <id> exit=<rc> ..." line the skill reads.
-# Does not start opencode. Run: bash scripts/tests/test_dispatch.sh
+# Uses stubs for opencode and pi. Run: bash scripts/tests/test_dispatch.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DS="$HERE/../../plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh"
@@ -60,5 +60,39 @@ startfail "start failure retried, then works -> 0" 1 0 yes 2
 [[ -f .orchestra/r1/logs/T1.1.jsonl.startfail-1 && "$(cat .orchestra/r1/logs/T1.session)" == ses_stub1 ]] &&
   echo "ok   failed start log kept, real session recorded" || { echo "FAIL startfail log/session"; fail=1; }
 startfail "start failure 3 times -> gives up with opencode's exit" 5 1 no 3
+
+# implementer pi: dispatch runs pi (stub) with the guard extension, the develop skill and the
+# implementer prompt; a send-back resumes pi's session with -c. The stub records its arguments.
+cat > "$tmp/bin/pi" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$STUB_ARGS"
+mkdir -p "$(sed -n '/^--session-dir$/{n;p;}' "$STUB_ARGS")" && touch "$(sed -n '/^--session-dir$/{n;p;}' "$STUB_ARGS")/s1.jsonl"
+echo '{"type":"session","id":"pi-1"}'
+echo done > RESULT.md
+STUB
+chmod +x "$tmp/bin/pi"
+echo '{"implementer":"pi"}' > .orchestra/config.json
+rm -rf .worktrees/r1/T1 .orchestra/r1/logs; git worktree prune; git branch -qD orchestra/r1/T1 2>/dev/null
+pirun() {  # pirun <name> <args...>: dispatch with the pi stub; must exit 0 with result=yes
+  local name=$1 out rc last; shift
+  out=$(PATH="$tmp/bin:$PATH" STUB_ARGS="$tmp/args" DISPATCH_POLL_S=1 bash "$DS" r1 T1 "$@" 2>&1); rc=$?
+  last=$(tail -1 <<<"$out")
+  if [[ $rc -eq 0 && "$last" == "DISPATCH T1 exit=0 result=yes log="* ]]; then echo "ok   $name"
+  else echo "FAIL $name: exit $rc, output: $out"; fail=1; fi
+}
+pirun "implementer pi -> 0"
+args=$(cat "$tmp/args")
+for want in implementer-guard.ts opencode-develop --no-approve --no-extensions --no-skills "/repo/.orchestra/r1/tasks/T1.task.md"; do
+  grep -qF -- "$want" <<<"$args" && { [[ $want != /* ]] || grep -q "^@.*$want$" <<<"$args"; } || { echo "FAIL pi args lack $want"; fail=1; }
+done
+grep -qx -- -c <<<"$args" && { echo "FAIL first pi run resumes a session"; fail=1; }
+grep -q "Never commit" "$(sed -n '/^--append-system-prompt$/{n;p;}' <<<"$args")" && ! grep -q '^permissions:' "$(sed -n '/^--append-system-prompt$/{n;p;}' <<<"$args")" &&
+  echo "ok   pi gets the implementer rules without their frontmatter" || { echo "FAIL pi system prompt"; fail=1; }
+pirun "implementer pi, send-back -> 0" --continue
+grep -qx -- -c "$tmp/args" && grep -q "Notes from review" "$tmp/args" && echo "ok   pi send-back resumes its session" ||
+  { echo "FAIL pi send-back did not resume"; fail=1; }
+echo '{"implementer":"claude"}' > .orchestra/config.json
+out=$(bash "$DS" r1 T1 --continue 2>/dev/null); [[ $? -eq 2 && "$(tail -1 <<<"$out")" == "DISPATCH T1 exit=2 result=no log=-" ]] &&
+  echo "ok   unknown implementer -> 2" || { echo "FAIL unknown implementer"; fail=1; }
 
 exit $fail

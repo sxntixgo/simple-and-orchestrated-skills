@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# dispatch.sh — run ONE orchestration task with opencode in its own git worktree.
+# dispatch.sh — run ONE orchestration task with the implementer (opencode, or pi when
+# .orchestra/config.json sets "implementer": "pi") in its own git worktree.
 #
 #   dispatch.sh <run> <id>            first attempt (creates .worktrees/<run>/<id>, branch orchestra/<run>/<id>)
-#   dispatch.sh <run> <id> --continue send-back: same worktree, same opencode session, new attempt
+#   dispatch.sh <run> <id> --continue send-back: same worktree, same implementer session, new attempt
 #
 # Run it from anywhere inside the target repo, in the background (it can take many minutes).
 # Last line printed is always:  DISPATCH <id> exit=<rc> result=<yes|no> log=<path>
 # Exit codes: 0 opencode finished (check result=), 2 usage/setup error, 3 no free slot,
 #             4 llm endpoint unreachable, 124 timed out, 125 stalled (no log output, after retries),
-#             other = opencode's own exit code.
+#             other = the implementer's own exit code.
 set -uo pipefail
+
+# The plugin's files (pi's guard extension, the implementer prompt and skill). Known when the script
+# runs from a file; piped in (`bash -s < dispatch.sh`) it falls back to the devcontainers' mount.
+plugin="${ORCHESTRA_PLUGIN_DIR:-}"
+if [[ -z "$plugin" && -f "${BASH_SOURCE[0]:-}" ]]; then plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"; fi
+plugin="${plugin:-/opt/skills/plugins/orchestration}"
 
 run="${1:-}"; id="${2:-}"; mode="${3:-}"
 [[ -n "$run" && -n "$id" ]] || { echo "usage: dispatch.sh <run> <id> [--continue]" >&2; exit 2; }
@@ -35,6 +42,16 @@ stall_s="$(conf stall_s)";             stall_s="${stall_s:-600}"
 stall_retries="$(conf stall_retries)"; stall_retries="${stall_retries:-1}"
 poll_s="${DISPATCH_POLL_S:-15}"
 base="$(conf base_branch)";       base="${base:-main}"
+implementer="$(conf implementer)"; implementer="${implementer:-opencode}"
+case "$implementer" in
+  opencode) ;;
+  pi) pi_bin="$(command -v pi || echo "$HOME/.local/node/bin/pi")"
+      [[ -x "$pi_bin" ]] || die 2 "implementer pi: pi not found"
+      for f in pi/implementer-guard.ts opencode/agent/implementer.md opencode/skills/opencode-develop/SKILL.md; do
+        [[ -f "$plugin/$f" ]] || die 2 "implementer pi: missing $plugin/$f (set ORCHESTRA_PLUGIN_DIR)"
+      done ;;
+  *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
+esac
 
 # Free slot? (pid files of dispatches still alive)
 alive=0
@@ -76,8 +93,14 @@ fi
 n=$(ls "$dir/logs/$id".*.jsonl 2>/dev/null | wc -l | tr -d ' '); n=$((n + 1))
 log="$root/$dir/logs/$id.$n.jsonl"
 session_args=()
-if [[ "$mode" == "--continue" && -s "$dir/logs/$id.session" ]]; then
+# pi keeps its sessions in a per-task folder; -c resumes the latest one there for this worktree.
+pi_sessions="$root/$dir/logs/$id.pi-sessions"
+pi_has_session() { [[ -n "$(find "$pi_sessions" -name '*.jsonl' 2>/dev/null | head -1)" ]]; }
+if [[ "$mode" == "--continue" && $implementer == pi ]] && pi_has_session; then session_args=(-c); fi
+if [[ "$mode" == "--continue" && $implementer == opencode && -s "$dir/logs/$id.session" ]]; then
   session_args=(--session "$(cat "$dir/logs/$id.session")")
+fi
+if [[ "$mode" == "--continue" ]] && (( ${#session_args[@]} )); then
   msg="The task file was updated after review (see 'Notes from review'). Fix those points, rerun the task's test command, then rewrite RESULT.md."
 else
   msg="Implement the attached task. Use the opencode-develop skill; it ends with writing RESULT.md."
@@ -90,13 +113,31 @@ echo $$ > "$dir/running/$id.pid"
 
 fsize()  { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
 fmtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
-# Run opencode once in the background and watch its log. Sets rc (125 = killed as stalled).
+# pi has no agent files: the implementer's rules (opencode/agent/implementer.md without its
+# frontmatter) go into the system prompt, its permissions into the guard extension, and only the
+# opencode-develop skill loads. --no-approve: nothing project-local (extensions, skills) loads.
+if [[ $implementer == pi ]]; then
+  pi_prompt="$root/$dir/logs/pi-implementer.md"
+  awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {f=0; next} !f' "$plugin/opencode/agent/implementer.md" > "$pi_prompt"
+fi
+implementer_cmd() {
+  if [[ $implementer == pi ]]; then
+    printf '%s\0' "$pi_bin" --mode json --no-approve --no-extensions -e "$plugin/pi/implementer-guard.ts" \
+      --no-skills --skill "$plugin/opencode/skills/opencode-develop" --no-mcp --no-prompt-templates --no-themes \
+      --append-system-prompt "$pi_prompt" --session-dir "$pi_sessions" --name "$run/$id#$n" --model "$model" \
+      ${session_args[@]+"${session_args[@]}"} "@$task" "$msg"
+  else
+    # opencode 2 has no --dir: it works in its current directory (the worktree)
+    printf '%s\0' opencode run --agent implementer --model "$model" --format json --title "$run/$id#$n" \
+      ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task"
+  fi
+}
+# Run the implementer once in the background and watch its log. Sets rc (125 = killed as stalled).
 run_once() {
-  local start now size grp=()
+  local start now size grp=() cmd=()
   command -v setsid >/dev/null && grp=(setsid)     # own process group: the kill reaches its tools too
-  # opencode 2 has no --dir: it works in its current directory (the worktree)
-  ( cd "$wt" && exec ${grp[@]+"${grp[@]}"} ${tmo[@]+"${tmo[@]}"} opencode run --agent implementer --model "$model" \
-    --format json --title "$run/$id#$n" ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task" ) > "$log" 2>&1 &
+  while IFS= read -r -d '' a; do cmd+=("$a"); done < <(implementer_cmd)
+  ( cd "$wt" && exec ${grp[@]+"${grp[@]}"} ${tmo[@]+"${tmo[@]}"} "${cmd[@]}" ) > "$log" 2>&1 &
   local opid=$! stalled=0
   start=$(date +%s)
   while kill -0 "$opid" 2>/dev/null; do
@@ -128,11 +169,11 @@ while :; do
     echo "stalled (no log output: empty ${stall_empty_s}s / quiet ${stall_s}s), killed" >&2
     (( stalls > stall_retries )) && break
     mv "$log" "$log.stalled-$stalls"
-    sid=$(session_id "$log.stalled-$stalls")
-    [[ -n "$sid" ]] && session_args=(--session "$sid")
+    if [[ $implementer == pi ]]; then pi_has_session && session_args=(-c)
+    else sid=$(session_id "$log.stalled-$stalls"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
     continue
   fi
-  if [[ -z "$(session_id "$log")" ]] &&
+  if [[ $implementer == opencode && -z "$(session_id "$log")" ]] &&
      grep -qE "database is locked|exited before reporting readiness" "$log" && (( ++start_tries < 3 )); then
     echo "opencode failed to start ($(grep -oE 'database is locked|exited before reporting readiness' "$log" | head -1)), retrying" >&2
     mv "$log" "$log.startfail-$start_tries"
@@ -142,7 +183,7 @@ while :; do
 done
 rm -f "$dir/running/$id.pid"
 
-sid=$(session_id "$log")
+sid=""; [[ $implementer == opencode ]] && sid=$(session_id "$log")
 [[ -n "$sid" ]] && echo "$sid" > "$dir/logs/$id.session"
 res=no; [[ -s "$wt/RESULT.md" ]] && res=yes
 echo "DISPATCH $id exit=$rc result=$res log=$log"
