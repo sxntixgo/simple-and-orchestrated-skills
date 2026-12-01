@@ -13,13 +13,17 @@ DOES: write or edit a skill's `SKILL.md`, `evals/evals.json` and scripts; valida
 Does NOT: run evals or judge (→ `skill-reviewer`); invent the domain's requirements; push.
 
 ## Steps (TodoWrite items; the skill's files are the checkpoint)
-1. **Read only what you'll change:** editing → the target's `SKILL.md`, `references/*` and
-   `evals/evals.json` in ONE parallel batch. New skill → nothing; the skeleton below is the house
+1. **Read only what you'll change:** editing → the target's `SKILL.md`, `references/*`,
+   `evals/evals.json` and its open feedback notes (`.claude-skills-work/skill-feedback/<skill>/*.md`
+   with `status: open` or `accepted`, written by `skill-feedback`) in ONE parallel batch. New skill → nothing; the skeleton below is the house
    style. `CLAUDE.md` is already in your context: don't open it.
 2. **Too vague to draft** (no task, no trigger)? Ask ONE question offering 2–3 concrete skills,
    each with its trigger. Otherwise draft; put small assumptions in the reply.
 3. **Draft** into the skill's folder with the rules below. Editing: change only what was asked.
-4. **Evals** (asked to skip → write them anyway, one sentence why): 3–5 cases
+   Feedback notes: fix each `accepted` one (and `open` ones the user agrees to); add its eval case;
+   afterwards set the note's `status: resolved (<what changed>)`, or `rejected (<reason>)`.
+4. **Evals** (asked to skip → write them anyway, one sentence why): 3–5 cases (plus one per
+   resolved feedback note)
    `{id, prompt, expected_output, files, assertions}`; one case where the skill must stop or
    refuse; 2–4 evidence-only assertions each ("names file:line", never "is helpful"); a fixture in
    `evals/files/` whenever the skill works on input.

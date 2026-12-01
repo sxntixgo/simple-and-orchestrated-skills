@@ -4,17 +4,18 @@ Guidance for Claude Code when working in this repository.
 
 ## What this repo is
 
-`frugal-skills` is a collection of reusable [Claude Code skills](https://docs.claude.com/en/docs/claude-code/skills),
-packaged as a **Claude Code plugin** so it can be installed with:
+`frugal-skills-and-orchestration` is a marketplace of three [Claude Code](https://docs.claude.com/en/docs/claude-code/skills)
+plugins, each in `plugins/<name>/`:
 
 ```bash
-/plugin marketplace add sxntixgo/skills-and-orchestration
-/plugin install frugal-skills@frugal-skills   # plugin@marketplace
+/plugin marketplace add sxntixgo/frugal-skills-and-orchestration
+/plugin install simple-skills@frugal-skills-and-orchestration   # plugin@marketplace
+/plugin install orchestrated-skills@frugal-skills-and-orchestration
+/plugin install skill-authoring@frugal-skills-and-orchestration
 ```
 
-Once installed, skills are namespaced by the plugin, e.g. `frugal-skills:code-review`.
-The authoring skills are in their own plugin: `skill-authoring:skill-creator`,
-`skill-authoring:skill-reviewer` (`plugins/skill-authoring/`).
+Once installed, skills are namespaced by the plugin, e.g. `simple-skills:code-review`,
+`orchestrated-skills:claude-write-task`, `skill-authoring:skill-creator`.
 
 The skills cover authoring skills, researching, building software, and reviewing
 software. They are designed to be **self-contained** and **token-frugal** (see
@@ -32,15 +33,14 @@ measured +0.73 lift), **not by restating knowledge a frontier model already has*
 ## Repository layout
 
 ```
-frugal-skills/
+frugal-skills-and-orchestration/
   CLAUDE.md                     # this file
-  plan.md                       # roadmap and task list
+  plan.md                       # history (old layout)
   README.md                     # install + usage docs
-  .claude-plugin/
-    plugin.json                 # plugin manifest
-    marketplace.json            # marketplace listing (points at this repo)
-  skills/
-    <skill-name>/
+  .claude-plugin/marketplace.json   # lists the three plugins
+  plugins/<plugin>/             # simple-skills, orchestrated-skills, skill-authoring
+    .claude-plugin/plugin.json  # plugin manifest (version must match marketplace.json)
+    skills/<skill-name>/
       SKILL.md                  # required: frontmatter + instructions
       references/*.md           # optional: loaded on demand (progressive disclosure)
       scripts/*                 # optional: helper scripts a skill can run
@@ -53,7 +53,7 @@ workspace (`.claude-skills-work/evals/<skill>/iteration-N/`), not committed.
 
 ## Skill authoring conventions
 
-Every skill in `skills/` and `plugins/*/skills/` MUST follow these rules. The
+Every skill in `plugins/*/skills/` MUST follow these rules. The
 `skill-creator` and `skill-reviewer` skills (plugin `skill-authoring`) enforce them.
 
 1. **Frontmatter.** Each `SKILL.md` starts with YAML frontmatter:
@@ -134,7 +134,7 @@ while building them (e.g. running `skill-reviewer` on `skill-creator`):
   claude --plugin-dir .
   ```
 - After editing a skill, run `/reload-plugins` to pick up changes.
-- Skills are namespaced: invoke `skill-authoring:skill-reviewer`, `frugal-skills:code-review`, etc.
+- Skills are namespaced: invoke `skill-authoring:skill-reviewer`, `simple-skills:code-review`, etc.
 - Before publishing, validate and test locally:
   ```bash
   claude plugin validate .          # check plugin.json / marketplace.json

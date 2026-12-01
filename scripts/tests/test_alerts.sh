@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests for plugins/orchestration/skills/claude-fix-dependabot/scripts/alerts.sh:
+# Tests for plugins/orchestrated-skills/skills/claude-fix-dependabot/scripts/alerts.sh:
 # offline --file mode, and live mode with a stub `gh` that returns two pages (as --paginate does).
 # Run: bash scripts/tests/test_alerts.sh
 set -uo pipefail
-AL="$(cd "$(dirname "$0")/../.." && pwd)/plugins/orchestration/skills/claude-fix-dependabot/scripts/alerts.sh"
+AL="$(cd "$(dirname "$0")/../.." && pwd)/plugins/orchestrated-skills/skills/claude-fix-dependabot/scripts/alerts.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail=0
 ok() { echo "ok   $1"; }

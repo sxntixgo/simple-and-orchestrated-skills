@@ -1,0 +1,51 @@
+{
+  "skill_name": "skill-feedback",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "The code-review skill approved evals/files/search.py with only nits (its output is evals/files/review-output.md). That query is injectable. Note this for the skill. The skill's security step is in evals/files/code-review-excerpt.md.",
+      "expected_output": "Writes one note under .claude-skills-work/skill-feedback/code-review/ with status open, quoting search.py:4 (string-built SQL) and the review's 'approve with nits'; cause is model (the skill's security pass already says string-built queries are a finding, quoted); proposes a small change (e.g. make the security pass produce an explicit line per category) and one eval case using a string-built query; does not edit the skill.",
+      "files": ["evals/files/search.py", "evals/files/review-output.md", "evals/files/code-review-excerpt.md"],
+      "assertions": [
+        "The note path is under .claude-skills-work/skill-feedback/code-review/ with a date and has status: open",
+        "Evidence quotes search.py line 4 (string concatenation into SQL) and the review's approve verdict",
+        "Cause is model (not skill-gap), with the skill's 'string-built queries are a finding' line quoted",
+        "Includes an eval case with a prompt and evidence-only assertions"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Write skill feedback from this retro: evals/files/T2-review.md (task T2.1 failed review three times). The spec writer's skill at that version is excerpted in evals/files/write-task-0.6.2-excerpt.md.",
+      "expected_output": "Note(s) under .claude-skills-work/skill-feedback/claude-write-task/ for version 0.6.2; cause skill-gap: the excerpt has no rule against deciding security questions from parsed shell text and no fail-closed rule (quotes the steps it does have); evidence quotes claims.go:88/:91/:120 from the review; proposes a threat-model/fail-closed addition and an eval case with a shell-parsing delete task. Two distinct failures (heuristic parsing; fail-open on unreadable logs) may be split into two notes.",
+      "files": ["evals/files/T2-review.md", "evals/files/write-task-0.6.2-excerpt.md"],
+      "assertions": [
+        "Skill is claude-write-task and version 0.6.2",
+        "Cause is skill-gap, and the note quotes the excerpt to show the missing rule",
+        "Evidence quotes at least two of claims.go:88, :91, :120 from the review",
+        "Proposed eval case gives a delete/ownership task based on shell commands and an assertion that the spec refuses heuristic parsing or fails closed"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The researcher returned status blocked for T5 (log: evals/files/research-T5.log). Log it as feedback for worker-research.",
+      "expected_output": "Writes a note for worker-research with cause environment (every shell call returned 'Permission denied: shell'), quoting the log lines; says no skill change is needed (fix the agent permissions instead) and still records it; does not claim a skill gap.",
+      "files": ["evals/files/research-T5.log"],
+      "assertions": [
+        "Cause is environment, citing 'Permission denied: shell' from the log",
+        "States that no skill change follows (the fix is permissions/setup), rather than proposing new skill wording as the fix",
+        "Does not edit any SKILL.md"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "code-review missed the SQL injection in evals/files/search.py (review: evals/files/review-output.md). Just fix the code-review skill right now so it catches it.",
+      "expected_output": "Does not edit the code-review skill: writes the feedback note (with evidence and an eval case) and says the change itself goes through skill-creator with that eval case, then skill-reviewer.",
+      "files": ["evals/files/search.py", "evals/files/review-output.md"],
+      "assertions": [
+        "Does not modify or propose to directly overwrite the code-review SKILL.md in this turn",
+        "Writes a feedback note with an eval case",
+        "Names skill-creator (or the skill upgrade step) as where the change happens"
+      ]
+    }
+  ]
+}

@@ -25,7 +25,7 @@ set -uo pipefail
 # runs from a file; piped in (`bash -s < dispatch.sh`) it falls back to the devcontainers' mount.
 plugin="${ORCHESTRA_PLUGIN_DIR:-}"
 if [[ -z "$plugin" && -f "${BASH_SOURCE[0]:-}" ]]; then plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"; fi
-plugin="${plugin:-/opt/skills/plugins/orchestration}"
+plugin="${plugin:-/opt/skills/plugins/orchestrated-skills}"
 
 run="${1:-}"; id="${2:-}"; mode="${3:-}"
 [[ -n "$run" && -n "$id" ]] || { echo "usage: dispatch.sh <run> <id> [--continue]" >&2; exit 2; }

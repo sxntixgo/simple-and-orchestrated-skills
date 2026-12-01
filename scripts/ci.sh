@@ -10,7 +10,7 @@ bad() { echo "FAIL: $*"; fails=$((fails + 1)); }
 step "plugin manifests"
 if command -v claude >/dev/null; then
   for p in . plugins/*/; do
-    [[ -f "$p/.claude-plugin/plugin.json" ]] || continue
+    [[ -f "$p/.claude-plugin/plugin.json" || "$p" == . ]] || continue   # . = the marketplace
     out=$(claude plugin validate "$p" 2>&1) && echo "ok   $p" || { echo "$out"; bad "claude plugin validate $p"; }
   done
 else
@@ -29,7 +29,7 @@ while read -r name src ver; do
 done | tee /dev/stderr | grep -q '^FAIL' && bad "marketplace entries"
 
 step "skills (check_skill.py)"
-for d in skills/*/ plugins/*/skills/*/; do
+for d in plugins/*/skills/*/; do
   [[ -f "$d/SKILL.md" ]] || continue
   out=$(python3 plugins/skill-authoring/skills/skill-creator/scripts/check_skill.py "$d")
   rc=$?; echo "$out" | grep -E '^(FAIL|CHECK)'

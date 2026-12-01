@@ -16,7 +16,9 @@ Does NOT: rewrite the skill (→ `skill-creator`); start any eval run before the
 ## Stage A — rubric (one TodoWrite item per stage)
 In one turn: run `python3 <skill-authoring>/skills/skill-creator/scripts/check_skill.py <skill dir>`
 (the mechanical checks: frontmatter, trigger, size, sections, references, eval format) and read
-the target's `SKILL.md`, `references/*.md` and `evals/evals.json` in parallel. Each FAIL line is a
+the target's `SKILL.md`, `references/*.md`, `evals/evals.json` and its feedback notes
+(`.claude-skills-work/skill-feedback/<skill>/*.md`) in parallel. A note marked `resolved` without
+a matching eval case, or `accepted` and still unfixed, is a 🟡. Each FAIL line is a
 🔴, each WARN a 🟡/🟢 by judgment; don't recheck by hand what the script checked. Then judge the
 rest; record only problems, rated
 🔴 must fix (breaks the skill, scope/safety violation, blocks evals) · 🟡 should fix · 🟢 consider,

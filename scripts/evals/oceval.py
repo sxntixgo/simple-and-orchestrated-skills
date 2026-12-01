@@ -2,7 +2,7 @@
 """oceval — run a worker skill's eval cases for real, with and without the skill, on the local
 model, inside a devcontainer, with opencode (default) or pi (--implementer pi). Writes the same layout as abeval.py, so grading and the report reuse it:
 
-  oceval.py run --skill plugins/orchestration/worker/skills/worker-develop --out <dir> [--cases 1,3] [--jobs 2] [--implementer pi]
+  oceval.py run --skill plugins/orchestrated-skills/worker/skills/worker-develop --out <dir> [--cases 1,3] [--jobs 2] [--implementer pi]
   abeval.py grade  --out <dir>        # blind Claude judge, as for the Claude-side skills
   abeval.py report --out <dir>
 
@@ -28,8 +28,8 @@ import argparse, concurrent.futures as cf, json, shlex, subprocess, sys, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-AGENTS = REPO / "plugins/orchestration/worker/agent"
-PI_GUARD = REPO / "plugins/orchestration/worker/pi-guard.ts"
+AGENTS = REPO / "plugins/orchestrated-skills/worker/agent"
+PI_GUARD = REPO / "plugins/orchestrated-skills/worker/pi-guard.ts"
 PI_PATH = "export PATH=$HOME/.local/node/bin:$PATH"  # the devcontainers install pi with its own node there
 CONFIGS = ("new_skill", "old_skill")
 MSG = {

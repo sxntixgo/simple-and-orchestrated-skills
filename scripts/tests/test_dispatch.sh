@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests for plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh early exits: every exit
+# Tests for plugins/orchestrated-skills/skills/claude-dispatch/scripts/dispatch.sh early exits: every exit
 # (not only opencode's) must end with the "DISPATCH <id> exit=<rc> ..." line the skill reads.
 # Uses stubs for opencode and pi. Run: bash scripts/tests/test_dispatch.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DS="$HERE/../../plugins/orchestration/skills/claude-dispatch/scripts/dispatch.sh"
+DS="$HERE/../../plugins/orchestrated-skills/skills/claude-dispatch/scripts/dispatch.sh"
 tmp=$(mktemp -d); trap 'kill $sleeper 2>/dev/null; rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fail=0

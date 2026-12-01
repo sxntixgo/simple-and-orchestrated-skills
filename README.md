@@ -1,12 +1,12 @@
-# skills-and-orchestration
+# frugal-skills-and-orchestration
 
 Claude Code plugins, each skill small, self-contained and measured:
 
 | Plugin | What it is |
 |---|---|
-| **frugal-skills** (3.0.0) | 6 skills for building software: design, plan, build (TDD), debug, review, research |
-| **orchestration** (0.8.1) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
-| **skill-authoring** (0.2.0) | `skill-creator` and `skill-reviewer`: write lean skills and prove they help |
+| **simple-skills** (4.0.0) | 7 single-context skills: design, plan, build (TDD), debug, review, research, skill feedback |
+| **orchestrated-skills** (0.9.0) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
+| **skill-authoring** (0.3.0) | `skill-creator` and `skill-reviewer`: write lean skills and prove they help |
 
 Every skill is:
 
@@ -20,15 +20,23 @@ Every skill is:
 ## Install
 
 ```bash
-/plugin marketplace add sxntixgo/skills-and-orchestration
-/plugin install frugal-skills@frugal-skills
-/plugin install orchestration@frugal-skills      # optional: Claude + opencode/pi
-/plugin install skill-authoring@frugal-skills    # optional: to write skills
+/plugin marketplace add sxntixgo/frugal-skills-and-orchestration
+/plugin install simple-skills@frugal-skills-and-orchestration
+/plugin install orchestrated-skills@frugal-skills-and-orchestration   # optional: Claude + opencode/pi
+/plugin install skill-authoring@frugal-skills-and-orchestration       # optional: to write skills
 ```
 
-Run `/reload-plugins` afterwards. Skills are namespaced, e.g. `frugal-skills:code-review`.
+Run `/reload-plugins` afterwards. Skills are namespaced, e.g. `simple-skills:code-review`.
+Coming from the old names (`frugal-skills`, `orchestration`): uninstall those plugins and remove
+the old marketplace first, or every skill shows up twice.
 
-## frugal-skills
+**Simple or orchestrated?** Simple skills run in Claude's own context and need nothing else. The
+orchestrated ones hand the reading and writing to a local model (opencode or pi) and need that
+setup; Claude plans, checks and merges. Measured 2026-11-30 on the simple skills' own cases, the
+orchestrated skills don't replace them: online-research +0.15, software-development +0.22,
+writing-plans +0.36 over the closest orchestrated skill.
+
+## simple-skills
 
 | Skill | Use it when… |
 |-------|--------------|
@@ -38,11 +46,12 @@ Run `/reload-plugins` afterwards. Skills are namespaced, e.g. `frugal-skills:cod
 | `debugging` | diagnosing a bug before fixing: reproduce, isolate, verify the cause, fix, confirm |
 | `code-review` | reviewing code for correctness, security and quality |
 | `online-research` | web research with independent, cited sources |
+| `skill-feedback` | a skill failed: write a structured note (evidence, cause, proposed change, eval case) for its next upgrade |
 
-## orchestration
+## orchestrated-skills
 
 Claude Code orchestrates and reviews; opencode or pi on a local model implements. See
-[`plugins/orchestration/README.md`](./plugins/orchestration/README.md). The dispatch scripts check
+[`plugins/orchestrated-skills/README.md`](./plugins/orchestrated-skills/README.md). The dispatch scripts check
 the model server only when `ORCHESTRA_LLM_URL` (and optionally `ORCHESTRA_LLM_TOKEN_FILE`) is set.
 
 | Skill | Role |
@@ -54,6 +63,23 @@ the model server only when `ORCHESTRA_LLM_URL` (and optionally `ORCHESTRA_LLM_TO
 | `claude-orchestrate-research` | split a research question across local researchers (opencode or pi), verify, report |
 | `claude-fix-dependabot` | triage Dependabot alerts and fix them through the same loop |
 
+## skill-authoring: adding or upgrading a skill
+
+`skill-creator` writes or edits a skill; `skill-reviewer` judges it. Every skill follows the
+8 authoring rules in [`CLAUDE.md`](./CLAUDE.md): frontmatter with a concrete trigger,
+self-contained, progressive disclosure, token-frugal (one context, no mandatory subagents),
+imperative, checkpointed to disk, guardrails (scope, steps, stop points, red flags), eval-backed.
+
+1. **Feedback first.** When a skill fails, `skill-feedback` writes a note to
+   `.claude-skills-work/skill-feedback/<skill>/` (evidence, cause, proposed change, eval case).
+2. **Build.** `skill-creator` drafts the change (it reads the skill's open notes), adds 3–5 eval
+   cases plus one per resolved note, and runs `check_skill.py`.
+3. **Measure.** `skill-reviewer` scores the rules, then (after your OK) runs
+   `scripts/evals/abeval.py`: with vs without the skill, or the new vs the previous version, graded
+   blind. A skill stays only if it measurably helps; a change ships only if it doesn't regress.
+4. **Release.** Bump the plugin version in its `plugin.json` and `.claude-plugin/marketplace.json`
+   (CI checks they match) and add a changelog line.
+
 ## Evaluation results
 
 Every number comes from `scripts/evals/abeval.py`: each case runs in a fresh isolated
@@ -64,6 +90,7 @@ by the same judge. Raw answers, gradings and timings are in [`docs/evals/`](./do
 
 | Round | Result | Report |
 |---|---|---|
+| Restructure + `skill-feedback` (2026-11-30) | skill-feedback **14/14 vs 5/14** with no skill; skill-creator 17/17 vs 16/17 and skill-reviewer 13/13 vs 13/13 against the previous version (they now read feedback notes); simple skills vs closest orchestrated skill +0.15 to +0.36 | — |
 | Token cut, all 15 Claude-side skills (2026-11-23) | 228/256 → **250/256** assertions, **−23 %** tokens per run (−35 to −46 % where a reference file was read) | [validation-2026-11-23](./docs/validation-2026-11-23.md) |
 | Consolidation (2026-11-23) | security-review **0.00** vs no skill (twice) and writing-tests +0.08 → folded; merged code-review 33/33, software-development 41/42 | same, Round 3 |
 | Skill authoring vs CLAUDE.md and Anthropic's skill-creator (2026-11-24) | skill-reviewer **+0.40** / **+0.38**; rewritten skill-creator 17/17 vs 13/17, and the skills it writes score 19/19 on held-out cases with the smallest pages | [validation-2026-11-24](./docs/validation-2026-11-24.md) |

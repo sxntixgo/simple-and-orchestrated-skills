@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Tests for plugins/orchestration/skills/claude-orchestrate-research/scripts/dispatch-research.sh.
+# Tests for plugins/orchestrated-skills/skills/claude-orchestrate-research/scripts/dispatch-research.sh.
 # Stubs for `opencode` and `pi` on PATH replay canned JSONL, so no model runs.
 # Every exit must end with "DISPATCH <id> exit=<rc> findings=<yes|no> log=<path>" (the skill reads it).
 # Run: bash scripts/tests/test_dispatch_research.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DS="$HERE/../../plugins/orchestration/skills/claude-orchestrate-research/scripts/dispatch-research.sh"
+DS="$HERE/../../plugins/orchestrated-skills/skills/claude-orchestrate-research/scripts/dispatch-research.sh"
 tmp=$(mktemp -d); sleeper=; trap '[[ -n $sleeper ]] && kill $sleeper 2>/dev/null; rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export DISPATCH_RETRY_S=0

@@ -5,9 +5,9 @@ Formal, reproducible skill evals: each case in a skill's `evals/evals.json` (wit
 
 ```bash
 # A/B an edit against the committed version (baseline = skill at HEAD)
-python3 scripts/evals/abeval.py run    --skill plugins/orchestration/skills/claude-review-merge --baseline HEAD --out .claude-skills-work/evals/claude-review-merge/iteration-1
+python3 scripts/evals/abeval.py run    --skill plugins/orchestrated-skills/skills/claude-review-merge --baseline HEAD --out .claude-skills-work/evals/claude-review-merge/iteration-1
 # or measure a skill against no skill at all
-python3 scripts/evals/abeval.py run    --skill skills/code-review --baseline none --out .claude-skills-work/evals/code-review/iteration-1
+python3 scripts/evals/abeval.py run    --skill plugins/simple-skills/skills/code-review --baseline none --out .claude-skills-work/evals/code-review/iteration-1
 python3 scripts/evals/abeval.py grade  --out <same dir>
 python3 scripts/evals/abeval.py report --out <same dir>     # benchmark.json + report.md
 ```
@@ -37,7 +37,7 @@ How it works (this is `skill-reviewer`'s Stage B, scripted):
 devcontainer that has their tools; grading and the report reuse `abeval.py`:
 
 ```bash
-python3 scripts/evals/oceval.py run --skill plugins/orchestration/worker/skills/worker-develop --out .claude-skills-work/oceval/develop
+python3 scripts/evals/oceval.py run --skill plugins/orchestrated-skills/worker/skills/worker-develop --out .claude-skills-work/oceval/develop
 python3 scripts/evals/abeval.py grade  --out .claude-skills-work/oceval/develop
 python3 scripts/evals/abeval.py report --out .claude-skills-work/oceval/develop
 ```

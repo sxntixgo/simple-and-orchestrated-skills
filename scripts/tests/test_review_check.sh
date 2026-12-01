@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Tests for plugins/orchestration/skills/claude-review-merge/scripts/review-check.sh
+# Tests for plugins/orchestrated-skills/skills/claude-review-merge/scripts/review-check.sh
 # Builds a throwaway repo with one orchestration task and worktree, then checks the verdict line
 # and exit code for: a clean pass, a qualified "may change (append only):" line, an out-of-scope
 # file, a failing task test, and a task with no test command.
 # Run: bash scripts/tests/test_review_check.sh
 set -uo pipefail
-RC="$(cd "$(dirname "$0")/../.." && pwd)/plugins/orchestration/skills/claude-review-merge/scripts/review-check.sh"
+RC="$(cd "$(dirname "$0")/../.." && pwd)/plugins/orchestrated-skills/skills/claude-review-merge/scripts/review-check.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fail=0

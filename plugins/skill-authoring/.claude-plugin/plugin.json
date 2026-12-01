@@ -1,15 +1,19 @@
 {
   "name": "skill-authoring",
   "displayName": "Skill Authoring",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Create and review Claude Code skills for this repo's 8 authoring rules, with baseline evals (scripts/evals/abeval.py).",
   "author": {
     "name": "Santiago",
     "email": "18380937+sxntixgo@users.noreply.github.com",
     "url": "https://github.com/sxntixgo"
   },
-  "homepage": "https://github.com/sxntixgo/skills-and-orchestration",
-  "repository": "https://github.com/sxntixgo/skills-and-orchestration",
+  "homepage": "https://github.com/sxntixgo/frugal-skills-and-orchestration",
+  "repository": "https://github.com/sxntixgo/frugal-skills-and-orchestration",
   "license": "MIT",
-  "keywords": ["skills", "authoring", "evals"]
+  "keywords": [
+    "skills",
+    "authoring",
+    "evals"
+  ]
 }

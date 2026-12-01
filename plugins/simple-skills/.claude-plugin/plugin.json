@@ -1,0 +1,21 @@
+{
+  "name": "simple-skills",
+  "displayName": "Simple Skills",
+  "version": "4.0.0",
+  "description": "Single-context skills: brainstorming, writing plans, software development (TDD + DRY/YAGNI/KISS), debugging, code + security review, web research, and skill feedback notes.",
+  "author": {
+    "name": "Santiago",
+    "email": "18380937+sxntixgo@users.noreply.github.com",
+    "url": "https://github.com/sxntixgo"
+  },
+  "homepage": "https://github.com/sxntixgo/frugal-skills-and-orchestration",
+  "repository": "https://github.com/sxntixgo/frugal-skills-and-orchestration",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "code-review",
+    "tdd",
+    "software-development",
+    "research"
+  ]
+}

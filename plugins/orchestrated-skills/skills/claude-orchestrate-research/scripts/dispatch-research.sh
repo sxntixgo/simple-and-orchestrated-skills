@@ -20,7 +20,7 @@ set -uo pipefail
 # The plugin's files (pi's guard, the researcher prompt and skill); piped in, the devcontainers' mount.
 plugin="${ORCHESTRA_PLUGIN_DIR:-}"
 if [[ -z "$plugin" && -f "${BASH_SOURCE[0]:-}" ]]; then plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"; fi
-plugin="${plugin:-/opt/skills/plugins/orchestration}"
+plugin="${plugin:-/opt/skills/plugins/orchestrated-skills}"
 run="${1:-}"; id="${2:-}"; mode="${3:-}"
 die() { echo "$2" >&2; echo "DISPATCH ${id:--} exit=$1 findings=no log=-"; exit "$1"; }
 [[ -n "$run" && -n "$id" ]] || die 2 "usage: dispatch-research.sh <run> <id> [--continue]"
