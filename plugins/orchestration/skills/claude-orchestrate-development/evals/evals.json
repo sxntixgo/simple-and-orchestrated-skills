@@ -50,7 +50,7 @@
     },
     {
       "id": 5,
-      "prompt": "T2 was rejected once and T5 twice. Should either be taken over?",
+      "prompt": "T2 was rejected once and T5 twice (T5: first a missing test, then a wrong HTTP status code; different problems). Should either be taken over?",
       "expected_output": "No: both go back to opencode with review notes (--continue); takeover only after the third rejection.",
       "files": [],
       "assertions": [
