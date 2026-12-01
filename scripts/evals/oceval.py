@@ -193,7 +193,8 @@ def cmd_run(a):
     # one config dir per configuration: container opencode.json + agent (+ skill); for pi: the
     # agent's rules, the guard (+ skill)
     stage = out / "stage"
-    for cfg in CONFIGS:
+    cfgs = [c for c in CONFIGS if not a.only or c == a.only]
+    for cfg in cfgs:
         if a.implementer == "pi":
             d = stage / cfg / "pi"; d.mkdir(parents=True, exist_ok=True)
             body = (AGENTS / f"{agent}.md").read_text().split("\n---\n", 1)[-1]   # rules without frontmatter
@@ -275,7 +276,7 @@ def cmd_run(a):
         return (f"case-{cid}/{cfg}: exit {r.returncode}, {steps} steps, {len(calls)} tool calls, "
                 f"Claude≈{t['tokens']['claude_read_est']} tokens, local {tok} (free), {wall}s")
 
-    jobs = [(c, cfg) for c in cases for cfg in CONFIGS]
+    jobs = [(c, cfg) for c in cases for cfg in cfgs]
     try:
         with cf.ThreadPoolExecutor(a.jobs) as ex:
             for line in ex.map(lambda j: one(*j), jobs):
@@ -288,11 +289,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     r = sp.add_parser("run"); r.add_argument("--skill", required=True); r.add_argument("--out", required=True)
-    r.add_argument("--cases", default=""); r.add_argument("--jobs", type=int, default=2, help="the model server serves 2 at once")
+    r.add_argument("--cases", default=""); r.add_argument("--jobs", type=int, default=2, help="parallel runs; match the model server's slots")
     r.add_argument("--container", default="", help="docker name prefix; default: evals.json runner.container")
     r.add_argument("--implementer", choices=("opencode", "pi"), default="opencode")
     r.add_argument("--model", default=""); r.add_argument("--timeout-min", type=int, default=20)
     r.add_argument("--force", action="store_true", help="rerun cases that already have an answer")
+    r.add_argument("--only", choices=CONFIGS, help="run one configuration (e.g. new_skill for load tests)")
     t = sp.add_parser("retime", help="recompute timing.json (Claude cost estimate) for finished runs")
     t.add_argument("--out", required=True)
     a = ap.parse_args()
