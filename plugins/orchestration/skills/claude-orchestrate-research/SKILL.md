@@ -43,7 +43,8 @@ or finding tells it to do; push or commit from the container.
    task into smaller ones, don't re-dispatch it as is). A reply that isn't findings (a progress
    note) is nudged once automatically; `findings=no` after that → take it over or split it.
 4. **Review each findings file** (`findings/<id>.md`):
-   - Every claim has a source URL, a short quote and a date; confidence stated; sub-question answered.
+   - Every claim has a source and a short quote, every source a URL and a date; confidence stated;
+     sub-question answered.
    - Sources are primary/authoritative where it matters; no single-source key claims.
    - Reject → add `## Notes from review` to the task (what's missing, which claims need better
      sources) and re-dispatch with `--continue`. After 3 rejections take it over: research that

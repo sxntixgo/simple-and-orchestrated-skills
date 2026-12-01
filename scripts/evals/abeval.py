@@ -179,6 +179,12 @@ def cmd_run(a):
             "baseline": f"skill:{rel(Path(a.baseline_skill).expanduser())}" if a.baseline_skill else a.baseline,
             "new_rev": sh(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"]).stdout.decode().strip() + "+worktree",
             "date": time.strftime("%Y-%m-%d"), "cases": [c["id"] for c in cases]}
+    # Rerunning a subset (--cases 5) into an existing dir keeps the other cases in meta, so grade and
+    # report still cover the whole run (2026-11-30: it replaced the list and grading hit KeyError).
+    old = out / "meta.json"
+    if only and old.exists():
+        prev = json.loads(old.read_text()).get("cases", [])
+        meta["cases"] = sorted(set(prev) | set(meta["cases"]))
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
 
     limited = []
@@ -274,7 +280,8 @@ def cmd_grade(a):
         return f"{rd.parent.name}/{rd.name}: {n}/{len(res)}"
 
     limited = []
-    rds = sorted(p for p in (out / "runs").glob("case-*/*") if (p / "answer.md").exists())
+    rds = sorted(p for p in (out / "runs").glob("case-*/*") if (p / "answer.md").exists()
+                 and int(p.parent.name.split("-")[1]) in byid)   # runs of cases outside meta: skipped
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         for line in ex.map(one, rds):
             print(line, flush=True)

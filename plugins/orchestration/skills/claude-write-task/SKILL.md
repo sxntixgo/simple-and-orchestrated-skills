@@ -39,7 +39,9 @@ write the code.
    `## Verified assumptions`. Can't run it → write `UNVERIFIED: <assumption>` there and tell the
    orchestrator the first task must be the spike. (Ubuntu's apt pandoc with `--sandbox` can't
    write .docx at all; three tasks were built on it.) A "skip if the tool is missing" test is not
-   proof: name where the real test runs (e.g. a `docker run … <cmd>`), for review to run.
+   proof: under Done when, give the exact command that runs the real-tool test where the tool
+   exists (e.g. `docker run --rm -v "$PWD":/src -w /src <image> pytest -k real_pandoc`, or
+   `<exec_prefix> '<cmd>'` after the image change), for review to run.
 7. **Threat model** — required when the board marks the task `review: opus`, or it deletes data,
    decides authorization/ownership, parses untrusted input or crosses a trust boundary. Write
    `## Threat model` with:
@@ -49,7 +51,8 @@ write the code.
      list which errors (read errors, truncation, odd file types, symlinks) and what each returns.
    - **No heuristics:** never decide from parsing shell commands or free text; use structured
      data (tool inputs, IDs, exact content). If that isn't possible, send the design back to the
-     orchestrator instead of writing the spec.
+     orchestrator instead of writing the spec — and still list the adversarial tests (below) in
+     your reply, so the redesign is measured against them.
    - **Reused helpers:** check each one for silent truncation, skipped errors or caps fine for
      display but wrong here (a 8 MiB line cap dropped records without an error).
    - **Adversarial tests** the implementer must add: the inputs that try to make it go the unsafe
@@ -110,6 +113,8 @@ attempt: 1
 | A tool/flag chosen from memory ("pandoc --sandbox works") | Spike it in the target image first (step 6) |
 | A delete/auth decision inferred from shell commands or free text | Structured evidence only; else send the design back |
 | An error path that "falls through" to success or skips the item | Fail closed: say the safe result for each error |
+| `BLOCKED: design` with no test list | Add the adversarial tests the new design must pass |
+| "Run the real test in the container" with no command | Write the exact command (image, mount, test selector) |
 
 ## Done when
 The task file follows the format, lists files + one runnable test command, and a reader with no

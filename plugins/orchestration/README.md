@@ -40,6 +40,11 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.8.1** (2026-11-30) — terser researcher findings (≤ 8 one-line claims, ≤ 20-word quotes, dates
+  only in Sources): Claude reads ≈1,070 instead of ≈1,750 tokens per findings file (worker-research
+  eval 0.89 vs 0.94 earlier, misses mostly old ones); `claude-write-task` keeps the adversarial test
+  list when it sends a design back and names the exact real-tool test command (cases 6–7: 8/8 vs 6/8);
+  `abeval.py run --cases` keeps the other cases of an existing run.
 - **0.8.0** (2026-11-30) — retro of the 2026-11-29 archive-export run: `claude-write-task` adds
   Verified assumptions (spike in the target image), a Threat model for security tasks, check-then-act
   and error-message rules; `claude-review-merge` adds an adversarial pass, runs skipped real-tool tests,
