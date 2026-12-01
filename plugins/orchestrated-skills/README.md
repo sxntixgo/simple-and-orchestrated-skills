@@ -40,6 +40,7 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.9.3** (2026-12-01) — worker-develop: run the task's test command exactly as written (no added env vars, other interpreter or flags); a variant that passes means `blocked`. Eval case 5 (pytest missing): 6/6 runs vs 1/4 before (opencode and pi); all develop cases 30/34 (opencode, one stalled run, passes on rerun) and 34/34 (pi).
 - **0.9.2** (2026-12-01) — default `concurrency` 3: atlas serves 3 slots (measured in `contract.md`).
 - **0.9.1** (2026-12-01) — repo and marketplace renamed to `simple-and-orchestrated-skills`; no behaviour change.
 - **0.9.0** (2026-11-30) — renamed from `orchestration` to `orchestrated-skills` (folder `plugins/orchestrated-skills`, repo `simple-and-orchestrated-skills`); no behaviour change.

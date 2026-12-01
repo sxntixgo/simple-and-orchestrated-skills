@@ -10,10 +10,12 @@ description: Steps for implementing one development task from an attached task.m
    "Done when", what is out of scope, and any "Notes from review" (attempt ≥ 2: those come first).
 2. **Read before writing.** Open every file you will change and the pattern file named in
    Context. Copy its style: naming, error handling, test layout.
-3. **Run the test command once** before changing anything, to see where you start.
-   If it fails for a reason unrelated to the task (missing tool, broken setup), stop: report
-   `blocked` with the error. Never install the missing tool (pip, uv, apt…) and never swap in
-   another test command: the environment is Claude's to fix.
+3. **Run the test command once, exactly as written,** before changing anything, to see where you
+   start. Exactly = no added env vars (`PYTHONPATH=…`), no other interpreter or path
+   (`/usr/local/…/python`, `.venv/bin/…`), no extra flags or `cd`. If it fails for a reason
+   unrelated to the task (missing tool, broken setup), stop: report `blocked` with the error.
+   Never install the missing tool (pip, uv, apt…) and never make the tests pass some other way:
+   a variant that passes is still a swapped command. The environment is Claude's to fix.
 4. **TDD, one behaviour at a time.** Write the test for the next behaviour, run it, see it fail
    for the right reason (not an import or syntax error). Then step 5. Repeat per behaviour.
    No test-after: every behaviour change needs a test that would fail without it.
@@ -56,7 +58,8 @@ outcome: <N passed, M failed>   # copy the numbers from the output
 - none            # or: what blocked you or needs a decision; things you noticed but left alone
 ```
 
-- `status: done` only if the task's test command passed in your last run.
+- `status: done` only if the task's test command, exactly as written, passed in your last run.
+  It fails but a variant passes → `blocked`; quote the original error, and the variant under Questions.
 - Paste real output; never summarize it as "all tests pass".
 - Blocked: say what you tried and the exact error.
 

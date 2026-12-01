@@ -24,7 +24,7 @@ Cost: only Claude tokens count. opencode runs on the local model (free); its tok
 local_tokens. A run's Claude cost is what Claude reads downstream (findings; RESULT.md + status +
 diff + test output), estimated at ~4 chars per token. `retime --out <dir>` recomputes it.
 """
-import argparse, concurrent.futures as cf, json, shlex, subprocess, sys, time
+import argparse, concurrent.futures as cf, json, os, shlex, subprocess, sys, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -180,7 +180,7 @@ def cmd_run(a):
         if not c.get("assertions"):
             sys.exit(f"case {c['id']} has no assertions")
     out = Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)
-    tag = f"oceval-{int(time.time())}"
+    tag = f"oceval-{int(time.time())}-{os.getpid()}"   # unique when several runs start at once
     base = f"/tmp/{tag}"
     model = a.model or rn.get("model", "atlas/qwen3.8-flash-next")
     (out / "meta.json").write_text(json.dumps({

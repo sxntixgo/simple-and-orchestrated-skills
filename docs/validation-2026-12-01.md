@@ -47,3 +47,9 @@ tokens on one long case set vs 2.66M), so throughput above is the steadier measu
 - Both workers fail develop case 3 (one assertion) and mostly case 5 (claims success with a
   different test command after the task's own command fails): a worker-develop gap, not a slot
   effect — a skill-feedback note.
+
+## Follow-up: stricter test-command wording (orchestrated-skills 0.9.3)
+worker-develop step 3 now says to run the test command *exactly as written* (no added env vars,
+other interpreter or path, extra flags) and that a passing variant is still `blocked`. Case 5,
+3 slots: **6/6 runs pass** (3 opencode, 3 pi) vs 1/4 before. All 7 develop cases once per worker:
+opencode 30/34 (case 6: the run stopped without RESULT.md or a reply; 4/4 on two reruns), pi 34/34.
