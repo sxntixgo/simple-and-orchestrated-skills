@@ -17,7 +17,7 @@ merging; code follows TDD, YAGNI and DRY; after three rejections Claude takes ov
 capable model (haiku → sonnet → opus); `concurrency` (default 2) runs tasks in parallel, each in its own
 git worktree.
 
-Install (Claude side): `/plugin install orchestrated-skills@frugal-skills-and-orchestration` once this marketplace is added.
+Install (Claude side): `/plugin install orchestrated-skills@simple-and-orchestrated-skills` once this marketplace is added.
 In the homestack devcontainers both workers (opencode, pi + Node) are installed by the `devcontainer` repo.
 
 **Requires opencode 2** (tested with 2.4.1, since 2026-11-24). The npm package `opencode-ai` still
@@ -40,7 +40,8 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
-- **0.9.0** (2026-11-30) — renamed from `orchestration` to `orchestrated-skills` (folder `plugins/orchestrated-skills`, repo `frugal-skills-and-orchestration`); no behaviour change.
+- **0.9.1** (2026-12-01) — repo and marketplace renamed to `simple-and-orchestrated-skills`; no behaviour change.
+- **0.9.0** (2026-11-30) — renamed from `orchestration` to `orchestrated-skills` (folder `plugins/orchestrated-skills`, repo `simple-and-orchestrated-skills`); no behaviour change.
 - **0.8.1** (2026-11-30) — terser researcher findings (≤ 8 one-line claims, ≤ 20-word quotes, dates
   only in Sources): Claude reads ≈1,070 instead of ≈1,750 tokens per findings file (worker-research
   eval 0.89 vs 0.94 earlier, misses mostly old ones); `claude-write-task` keeps the adversarial test

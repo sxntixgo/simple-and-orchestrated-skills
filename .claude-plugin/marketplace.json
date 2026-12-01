@@ -1,15 +1,15 @@
 {
-  "name": "frugal-skills-and-orchestration",
+  "name": "simple-and-orchestrated-skills",
   "owner": {
     "name": "Santiago",
     "email": "18380937+sxntixgo@users.noreply.github.com"
   },
-  "description": "Token-frugal Claude Code skills: simple (single-context), orchestrated (local-model worker), and skill authoring.",
+  "description": "Claude Code skills: simple (single-context), orchestrated (local-model worker), and skill authoring.",
   "plugins": [
     {
       "name": "simple-skills",
       "source": "./plugins/simple-skills",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "description": "Single-context skills: brainstorming, writing plans, software development (TDD + DRY/YAGNI/KISS), debugging, code + security review, web research, and skill feedback notes.",
       "category": "development",
       "keywords": [
@@ -23,7 +23,7 @@
     {
       "name": "orchestrated-skills",
       "source": "./plugins/orchestrated-skills",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "description": "Claude plans, reviews and merges; a local-model worker (opencode or pi) implements small tasks in git worktrees. Also orchestrated research and Dependabot fixes. Worker-side agents and skills in worker/.",
       "category": "development",
       "keywords": [
@@ -36,7 +36,7 @@
     {
       "name": "skill-authoring",
       "source": "./plugins/skill-authoring",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "Create and review Claude Code skills (8 authoring rules, baseline evals).",
       "category": "development",
       "keywords": [

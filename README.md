@@ -1,4 +1,4 @@
-# frugal-skills-and-orchestration
+# simple-and-orchestrated-skills
 
 Claude Code plugins, each skill small, self-contained and measured:
 
@@ -20,14 +20,14 @@ Every skill is:
 ## Install
 
 ```bash
-/plugin marketplace add sxntixgo/frugal-skills-and-orchestration
-/plugin install simple-skills@frugal-skills-and-orchestration
-/plugin install orchestrated-skills@frugal-skills-and-orchestration   # optional: Claude + opencode/pi
-/plugin install skill-authoring@frugal-skills-and-orchestration       # optional: to write skills
+/plugin marketplace add sxntixgo/simple-and-orchestrated-skills
+/plugin install simple-skills@simple-and-orchestrated-skills
+/plugin install orchestrated-skills@simple-and-orchestrated-skills   # optional: Claude + opencode/pi
+/plugin install skill-authoring@simple-and-orchestrated-skills       # optional: to write skills
 ```
 
 Run `/reload-plugins` afterwards. Skills are namespaced, e.g. `simple-skills:code-review`.
-Coming from the old names (`frugal-skills`, `orchestration`): uninstall those plugins and remove
+Coming from the old names (marketplace `frugal-skills` or `frugal-skills-and-orchestration`; plugins `frugal-skills`, `orchestration`): uninstall those plugins and remove
 the old marketplace first, or every skill shows up twice.
 
 **Simple or orchestrated?** Simple skills run in Claude's own context and need nothing else. The

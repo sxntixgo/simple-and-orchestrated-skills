@@ -1,7 +1,7 @@
 {
   "name": "orchestrated-skills",
   "displayName": "Orchestrated Skills",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Claude plans, reviews and merges; a local-model worker (opencode or pi) implements small tasks in git worktrees. Also orchestrated research and Dependabot fixes. Worker-side agents and skills in worker/.",
   "author": {
     "name": "Santiago",
@@ -16,6 +16,6 @@
     "code-review",
     "git-worktree"
   ],
-  "homepage": "https://github.com/sxntixgo/frugal-skills-and-orchestration",
-  "repository": "https://github.com/sxntixgo/frugal-skills-and-orchestration"
+  "homepage": "https://github.com/sxntixgo/simple-and-orchestrated-skills",
+  "repository": "https://github.com/sxntixgo/simple-and-orchestrated-skills"
 }

@@ -4,14 +4,14 @@ Guidance for Claude Code when working in this repository.
 
 ## What this repo is
 
-`frugal-skills-and-orchestration` is a marketplace of three [Claude Code](https://docs.claude.com/en/docs/claude-code/skills)
+`simple-and-orchestrated-skills` is a marketplace of three [Claude Code](https://docs.claude.com/en/docs/claude-code/skills)
 plugins, each in `plugins/<name>/`:
 
 ```bash
-/plugin marketplace add sxntixgo/frugal-skills-and-orchestration
-/plugin install simple-skills@frugal-skills-and-orchestration   # plugin@marketplace
-/plugin install orchestrated-skills@frugal-skills-and-orchestration
-/plugin install skill-authoring@frugal-skills-and-orchestration
+/plugin marketplace add sxntixgo/simple-and-orchestrated-skills
+/plugin install simple-skills@simple-and-orchestrated-skills   # plugin@marketplace
+/plugin install orchestrated-skills@simple-and-orchestrated-skills
+/plugin install skill-authoring@simple-and-orchestrated-skills
 ```
 
 Once installed, skills are namespaced by the plugin, e.g. `simple-skills:code-review`,
@@ -33,7 +33,7 @@ measured +0.73 lift), **not by restating knowledge a frontier model already has*
 ## Repository layout
 
 ```
-frugal-skills-and-orchestration/
+simple-and-orchestrated-skills/
   CLAUDE.md                     # this file
   plan.md                       # history (old layout)
   README.md                     # install + usage docs
