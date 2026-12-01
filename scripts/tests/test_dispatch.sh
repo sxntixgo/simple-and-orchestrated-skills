@@ -156,4 +156,71 @@ echo '{"implementer":"claude"}' > .orchestra/config.json
 out=$(bash "$DS" r1 T1 --continue 2>/dev/null); [[ $? -eq 2 && "$(tail -1 <<<"$out")" == "DISPATCH T1 exit=2 result=no log=-" ]] &&
   echo "ok   unknown implementer -> 2" || { echo "FAIL unknown implementer"; fail=1; }
 
+# Slots: a pid file is "<pid> <where>". Same place: kill -0 decides. Elsewhere (another container or
+# the host): alive while touched in the last slot_stale_s; only dead files are removed (2026-11-29:
+# live pid files from another namespace were deleted, 3 researchers ran on 2 slots).
+here="$(uname -n)/$(readlink /proc/self/ns/pid 2>/dev/null)"
+echo '{"concurrency":1}' > .orchestra/config.json
+rm -f .orchestra/r1/running/*.pid
+slot() {  # slot <name> <pid file content> <touch -t stamp|now> <want exit> <want file kept: yes|no>
+  local out rc kept=no
+  echo "$2" > .orchestra/r1/running/T9.pid
+  [[ $3 == now ]] || touch -t "$3" .orchestra/r1/running/T9.pid
+  out=$(ORCHESTRA_LLM_URL=http://127.0.0.1:9/v1 bash "$DS" r1 T1 2>/dev/null); rc=$?
+  [[ -e .orchestra/r1/running/T9.pid ]] && kept=yes
+  if [[ $rc -eq $4 && $kept == "$5" ]]; then echo "ok   $1"; else echo "FAIL $1: exit $rc, kept $kept"; fail=1; fi
+  rm -f .orchestra/r1/running/T9.pid
+}
+slot "pid from elsewhere, fresh heartbeat -> counted (3), kept" "999999 other-host/x" now 3 yes
+slot "pid from elsewhere, stale heartbeat -> removed" "999999 other-host/x" 202001010000 4 no
+slot "dead pid here -> removed despite a fresh file" "999999 $here" now 4 no
+slot "dead pid, old format -> removed" "999999" now 4 no
+sleep 60 & live=$!
+slot "live pid here, stale file -> counted (3), kept" "$live $here" 202001010000 3 yes
+kill $live 2>/dev/null; wait $live 2>/dev/null
+
+# The whole script is parsed before it runs: rewriting the file in place mid-run doesn't break it.
+cp "$DS" "$tmp/ds-copy.sh"
+mkdir -p "$tmp/bin3"
+cat > "$tmp/bin3/opencode" <<'EOF'
+#!/usr/bin/env bash
+echo '{"type":"step_start","timestamp":1,"sessionID":"ses_s1","part":{}}'
+printf 'echo BROKEN\nexit 9\n' > "$STUB_SCRIPT"   # same inode: what an in-place edit does
+echo done > RESULT.md
+EOF
+chmod +x "$tmp/bin3/opencode"
+echo '{}' > .orchestra/config.json
+rm -rf .worktrees/r1/T1 .orchestra/r1/logs; git worktree prune; git branch -qD orchestra/r1/T1 2>/dev/null
+out=$(PATH="$tmp/bin3:$PATH" STUB_SCRIPT="$tmp/ds-copy.sh" DISPATCH_POLL_S=1 bash "$tmp/ds-copy.sh" r1 T1 2>/dev/null); rc=$?
+[[ $rc -eq 0 && "$(tail -1 <<<"$out")" == "DISPATCH T1 exit=0 result=yes log="* && "$out" != *BROKEN* ]] &&
+  echo "ok   script edited mid-run -> the running dispatch is unaffected" ||
+  { echo "FAIL edited mid-run: exit $rc, output: $out"; fail=1; }
+
+# exec_prefix: dispatch re-runs itself through the prefix (here a stand-in for docker exec that runs
+# its one argument with bash in the repo, stdin passed on), and maps log= back to this side.
+cat > "$tmp/bin3/fakeexec" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" > "$FAKE_ARGS"
+case "$FAKE_MODE" in
+  real) cd "$FAKE_ROOT" && exec bash -c "$1" ;;
+  other) cat > /dev/null; echo "progress"; echo "DISPATCH T1 exit=0 result=yes log=/workspaces/app/.orchestra/r1/logs/T1.1.jsonl"; exit 0 ;;
+  fail) echo "Error: container app-1 is not running" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$tmp/bin3/fakeexec"
+echo "{\"exec_prefix\":\"$tmp/bin3/fakeexec\"}" > .orchestra/config.json
+rm -rf .worktrees/r1/T1 .orchestra/r1/logs; git worktree prune; git branch -qD orchestra/r1/T1 2>/dev/null
+git -C "$tmp/repo" restore -q --staged . 2>/dev/null
+ex() { PATH="$tmp/bin3:$PATH" FAKE_ARGS="$tmp/fargs" FAKE_ROOT="$tmp/repo" FAKE_MODE=$1 STUB_SCRIPT=/dev/null DISPATCH_POLL_S=1 bash "$DS" r1 T1 2>/dev/null; }
+out=$(ex real); rc=$?
+[[ $rc -eq 0 && "$(tail -1 <<<"$out")" == "DISPATCH T1 exit=0 result=yes log="*"/repo/.orchestra/r1/logs/T1.1.jsonl" ]] &&
+  grep -q "ORCHESTRA_IN_EXEC=1 bash -s -- r1 T1" "$tmp/fargs" && [[ -s .worktrees/r1/T1/RESULT.md ]] &&
+  echo "ok   exec_prefix: runs through the prefix" || { echo "FAIL exec_prefix real: exit $rc, $out, args $(cat "$tmp/fargs")"; fail=1; }
+out=$(ex other); rc=$?
+[[ $rc -eq 0 && "$out" == progress* && "$(tail -1 <<<"$out")" == "DISPATCH T1 exit=0 result=yes log="*"/repo/.orchestra/r1/logs/T1.1.jsonl" ]] &&
+  echo "ok   exec_prefix: log= mapped to this side's path" || { echo "FAIL exec_prefix mapping: $out"; fail=1; }
+out=$(ex fail); rc=$?
+[[ $rc -eq 2 && "$(tail -1 <<<"$out")" == "DISPATCH T1 exit=2 result=no log=-" ]] &&
+  echo "ok   exec_prefix: prefix fails -> 2" || { echo "FAIL exec_prefix fail: exit $rc, $out"; fail=1; }
+
 exit $fail

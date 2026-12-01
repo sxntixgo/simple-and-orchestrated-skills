@@ -10,7 +10,16 @@
 # Exit codes: 0 opencode finished (check result=), 2 usage/setup error, 3 no free slot,
 #             4 llm endpoint unreachable, 124 timed out, 125 stalled (no log output, after retries),
 #             other = the implementer's own exit code.
+#
+# .orchestra/config.json "exec_prefix" (string or array; e.g. "docker exec -i -u vscode -w
+# /workspaces/app app-1 bash -lc"): the host lacks the toolchain, so the script re-runs itself
+# through that prefix (it must accept one shell-command argument, run it in the repo root and pass
+# stdin: docker exec needs -i). The DISPATCH line's log= is mapped back to this side's path.
 set -uo pipefail
+# The whole script is one { } block: bash parses it completely before running anything, so editing
+# this file while a dispatch runs can't break the running one (2026-11-29: an edit mid-run crashed
+# live dispatchers with a syntax error).
+{
 
 # The plugin's files (pi's guard extension, the implementer prompt and skill). Known when the script
 # runs from a file; piped in (`bash -s < dispatch.sh`) it falls back to the devcontainers' mount.
@@ -31,6 +40,25 @@ mkdir -p "$dir/logs" "$dir/running"
 
 cfg=".orchestra/config.json"
 conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/null; }
+
+if [[ -z "${ORCHESTRA_IN_EXEC:-}" && -f "$cfg" ]]; then
+  prefix=()
+  while IFS= read -r a; do prefix+=("$a"); done < <(jq -r '.exec_prefix // empty
+    | if type == "array" then .[] else (tostring | split(" ") | .[] | select(. != "")) end' "$cfg" 2>/dev/null)
+  if (( ${#prefix[@]} )); then
+    self="${BASH_SOURCE[0]:-}"
+    [[ -f "$self" ]] || die 2 "exec_prefix is set: run dispatch.sh from its file, not piped"
+    inner="ORCHESTRA_IN_EXEC=1 bash -s -- $(printf '%q ' "$run" "$id" ${mode:+"$mode"})"
+    [[ -n "${ORCHESTRA_PLUGIN_DIR:-}" ]] && inner="ORCHESTRA_PLUGIN_DIR=$(printf '%q' "$ORCHESTRA_PLUGIN_DIR") $inner"
+    out=$(mktemp); "${prefix[@]}" "$inner" < "$self" > "$out"; rc=$?
+    last=$(tail -1 "$out"); sed '$d' "$out"; rm -f "$out"
+    [[ "$last" == "DISPATCH "* ]] || { [[ -n "$last" ]] && echo "$last"; die 2 "exec_prefix command failed (rc $rc): ${prefix[*]}"; }
+    # log=<their root>/.orchestra/... -> <our root>/.orchestra/...
+    [[ "$last" == *"log=/"*"/.orchestra/"* ]] && last="${last%%log=*}log=$root/.orchestra/${last##*/.orchestra/}"
+    echo "$last"; exit "$rc"
+  fi
+fi
+
 model="$(conf model)";            model="${model:-atlas/qwen3.8-flash-next}"
 concurrency="$(conf concurrency)"; concurrency="${concurrency:-2}"
 timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-30}"
@@ -54,11 +82,30 @@ case "$implementer" in
   *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
 esac
 
-# Free slot? (pid files of dispatches still alive)
+fsize()  { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
+fmtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+
+# Free slot? One pid file per running dispatch: "<pid> <where>" (where = host name + pid namespace),
+# touched every heartbeat_s while it runs. A pid can only be checked where it lives: from another
+# container or the host it looks dead (2026-11-29: a dispatcher elsewhere deleted live pid files and
+# 3 researchers ran on 2 slots). Same place → kill -0 decides; elsewhere → alive while the file was
+# touched in the last slot_stale_s. Only dead files are removed.
+heartbeat_s="${DISPATCH_HEARTBEAT_S:-30}"
+slot_stale_s="$(conf slot_stale_s)"; slot_stale_s="${slot_stale_s:-120}"
+here="$(uname -n)/$(readlink /proc/self/ns/pid 2>/dev/null)"
+slot_alive() {
+  local pid="" where="" err
+  read -r pid where < "$1" 2>/dev/null
+  if [[ "$pid" =~ ^[0-9]+$ && ( -z "$where" || "$where" == "$here" ) ]]; then
+    err=$(kill -0 "$pid" 2>&1) && return 0
+    [[ "$err" == *"ot permitted"* ]]; return        # another user's process: alive
+  fi
+  (( $(date +%s) - $(fmtime "$1") < slot_stale_s ))
+}
 alive=0
 for p in "$dir"/running/*.pid; do
   [[ -e "$p" ]] || continue
-  if kill -0 "$(cat "$p")" 2>/dev/null; then alive=$((alive + 1)); else rm -f "$p"; fi
+  if slot_alive "$p"; then alive=$((alive + 1)); else rm -f "$p"; fi
 done
 (( alive < concurrency )) || die 3 "no free slot ($alive running, concurrency $concurrency)"
 
@@ -114,10 +161,10 @@ fi
 tmo=()
 command -v timeout >/dev/null && tmo=(timeout "${timeout_min}m")
 
-echo $$ > "$dir/running/$id.pid"
-
-fsize()  { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
-fmtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+pidf="$dir/running/$id.pid"
+echo "$$ $here" > "$pidf"
+( while kill -0 $$ 2>/dev/null && [[ -e "$pidf" ]]; do touch "$pidf"; sleep "$heartbeat_s"; done ) >/dev/null 2>&1 &
+hb=$!; trap 'kill $hb 2>/dev/null' EXIT
 # pi has no agent files: the implementer's rules (worker/agent/implementer.md without its
 # frontmatter) go into the system prompt, its permissions into the guard extension, and only the
 # worker-develop skill loads. --no-approve: nothing project-local (extensions, skills) loads.
@@ -142,7 +189,7 @@ run_once() {
   local start now size grp=() cmd=()
   command -v setsid >/dev/null && grp=(setsid)     # own process group: the kill reaches its tools too
   while IFS= read -r -d '' a; do cmd+=("$a"); done < <(implementer_cmd)
-  ( cd "$wt" && exec ${grp[@]+"${grp[@]}"} ${tmo[@]+"${tmo[@]}"} "${cmd[@]}" ) > "$log" 2>&1 &
+  ( cd "$wt" && exec ${grp[@]+"${grp[@]}"} ${tmo[@]+"${tmo[@]}"} "${cmd[@]}" ) < /dev/null > "$log" 2>&1 &
   local opid=$! stalled=0
   start=$(date +%s)
   while kill -0 "$opid" 2>/dev/null; do
@@ -202,10 +249,11 @@ if [[ $rc -eq 0 && ! -s "$wt/RESULT.md" ]] && [[ -z "$(git -C "$wt" status --por
   echo "ended the turn without changing anything, continuing once in the same session" >&2
   run_once
 fi
-rm -f "$dir/running/$id.pid"   # only now: the slot stays taken until the last run ended
+kill $hb 2>/dev/null; rm -f "$pidf"   # only now: the slot stays taken until the last run ended
 
 sid=""; [[ $implementer == opencode ]] && sid=$(session_id "$log")
 [[ -n "$sid" ]] && echo "$sid" > "$dir/logs/$id.session"
 res=no; [[ -s "$wt/RESULT.md" ]] && res=yes
 echo "DISPATCH $id exit=$rc result=$res log=$log"
 exit "$rc"
+}

@@ -24,9 +24,22 @@ Change it only with a version bump here and in every file that cites it.
 ```json
 { "implementer": "opencode", "model": "atlas/qwen3.8-flash-next", "concurrency": 2,
   "task_timeout_min": 30, "max_rejections": 3, "base_branch": "main",
-  "stall_empty_s": 180, "stall_s": 600, "stall_retries": 1,
-  "test_cmd": "", "lint_cmd": "", "spec_model": "sonnet", "review_model": "sonnet" }
+  "stall_empty_s": 180, "stall_s": 600, "stall_retries": 1, "slot_stale_s": 120,
+  "test_cmd": "", "lint_cmd": "", "spec_model": "sonnet", "review_model": "sonnet",
+  "exec_prefix": "" }
 ```
+`exec_prefix` = for a host without the repo's toolchain (e.g. macOS host, Go only in the
+devcontainer): a command that runs ONE shell-command argument in the repo root where the toolchain
+is, e.g. `"docker exec -i -u vscode -w /workspaces/app app-1 bash -lc"` (string split on spaces, or
+a JSON array). `dispatch.sh` re-runs itself through it (stdin carries the script: keep `-i`) and maps
+the DISPATCH line's `log=` back to the host path; `review-check.sh` runs the task test, `test_cmd` and
+`lint_cmd` through it (`cd .worktrees/<run>/<id> && <cmd>`); spec writers run the test command
+through it. Empty = run here.
+`slot_stale_s` = slots: each running dispatch keeps `running/<id>.pid` = `<pid> <host>/<pid-ns>` and
+touches it every 30 s. Where the pid can be checked (same host and namespace), `kill -0` decides;
+from elsewhere (another container, the host) the file counts while touched in the last
+`slot_stale_s`. Only dead files are removed (v0.8: a dispatcher in another namespace deleted live
+ones and 3 researchers ran on 2 slots).
 `test_cmd` / `lint_cmd` = the repo's full test suite and lint (from its `CLAUDE.md`), run by
 `claude-review-merge/scripts/review-check.sh` after the task's own test command; empty = skipped.
 `spec_model` / `review_model` = model of the subagents that write specs and review results, so the
@@ -44,6 +57,8 @@ the `worker-develop` skill, `worker/pi-guard.ts` for the permissions; installed 
 devcontainer `install.sh`, `~/.local/node/bin/pi`). pi exits 0 on model errors; the dispatchers read
 its log and report 4 (server down, auth, unknown model) or 1 (other model error).
 `max_rejections` = rejected attempts before Claude takes the task over (3 → the implementer gets 3 tries).
+Two rejections for the same class of problem end earlier: the review replies `DESIGN <id> <class>` and
+the orchestrator reworks the design instead of resending the task.
 Missing file = these defaults.
 
 ## <id>.task.md
@@ -118,7 +133,8 @@ Workspace: the `research` repo. Its devcontainer runs one container per job: res
 opencode and pi, the commands), searxng, browser, media, docs and guard (both offline), and the egress proxy
 (internet + llm.h/whisper.h, never the LAN).
 ```
-runs/config.json                  optional: {"implementer":"opencode"|"pi","model","concurrency":3,"task_timeout_min":25,"max_rejections":3}
+runs/config.json                  optional: {"implementer":"opencode"|"pi","model","concurrency":3,"task_timeout_min":25,"max_rejections":3,"slot_stale_s":120}
+                                  task_timeout_min: a researcher still running then is killed (exit 124); size tasks to 2–3 bullets
 runs/<run>/brief.md               question, purpose, what a good answer contains, freshness, out of scope
 runs/<run>/files/                 documents/media the user provides (read with fetch-text / fetch-media)
 runs/<run>/tasks/<id>.md          one sub-question (frontmatter id, run, attempt) + What to find,

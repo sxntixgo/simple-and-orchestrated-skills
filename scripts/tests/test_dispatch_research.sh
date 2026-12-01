@@ -24,15 +24,19 @@ step='{"type":"step_start","sessionID":"ses_1"}'
 case "$STUB" in
   answer)  echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"draft"}}'
            echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":null}}'   # opencode 2 emits these
-           echo '{"type":"text","sessionID":"ses_1","part":{"text":"## Findings\nA [1]"}}' ;;
-  fenced)  echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"```markdown\n## Findings\nB\n```\n"}}' ;;
+           echo '{"type":"text","sessionID":"ses_1","part":{"text":"## Answer\nA [1]"}}' ;;
+  fenced)  echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"```markdown\n## Answer\nB\n```\n"}}' ;;
   empty)   echo "$step" ;;
   locked-once) if [[ $n == 1 ]]; then echo "Error: database is locked"; exit 1; fi
-           echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"after retry"}}' ;;
+           echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"## Answer\nafter retry"}}' ;;
   startfail-once) if [[ $n == 1 ]]; then   # opencode 2, two runs starting at once (empty sessionID)
              echo '{"type":"error","sessionID":"","error":{"message":"Standalone server exited before reporting readiness"}}'; exit 1; fi
-           echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"after start retry"}}' ;;
+           echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"## Answer\nafter start retry"}}' ;;
   crash)   echo "Error: boom"; exit 7 ;;
+  progress) echo "$step"
+           if [[ $n == 1 ]]; then echo '{"type":"text","sessionID":"ses_1","part":{"text":"I will now check the release notes."}}'
+           else echo '{"type":"text","sessionID":"ses_1","part":{"text":"## Answer\nC [1]"}}'; fi ;;
+  progress-always) echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"Still checking."}}' ;;
 esac
 EOF
 chmod +x "$tmp/bin/opencode"
@@ -59,6 +63,13 @@ run "no free slot -> 3" 3 no
 kill $sleeper 2>/dev/null; wait $sleeper 2>/dev/null; sleeper=
 
 ORCHESTRA_LLM_URL=http://127.0.0.1:9/v1 run "model server unreachable -> 4" 4 no
+# Slots: a pid file from another container/host ("<pid> <where>") counts while its heartbeat is
+# fresh, and is removed once stale; a dead pid from here is removed.
+echo "999999 other-host/x" > runs/r1/running/T9.pid
+run "pid from elsewhere, fresh -> no free slot" 3 no
+touch -t 202001010000 runs/r1/running/T9.pid
+ORCHESTRA_LLM_URL=http://127.0.0.1:9/v1 run "pid from elsewhere, stale -> removed" 4 no
+[[ ! -e runs/r1/running/T9.pid ]] && ok "stale pid file removed" || no "stale pid" "kept"
 
 # A path that answers small requests but drops large uploads (2026-11-29) must fail fast with 4,
 # not let opencode retry for minutes; a healthy server must still pass the probe.
@@ -71,12 +82,12 @@ fake ok; STUB=answer ORCHESTRA_LLM_URL="http://127.0.0.1:$(cat "$tmp/port")/v1" 
 kill $fakepid 2>/dev/null; wait $fakepid 2>/dev/null; rm -f "$F"
 
 STUB=answer run "answer -> 0, findings = text after the last step" 0 yes
-[[ "$(cat $F)" == $'## Findings\nA [1]' ]] && ok "findings drop the earlier draft" || no "findings content" "$(cat $F)"
+[[ "$(cat $F)" == $'## Answer\nA [1]' ]] && ok "findings drop the earlier draft" || no "findings content" "$(cat $F)"
 [[ "$(cat runs/r1/logs/T1.session 2>/dev/null)" == ses_1 ]] && ok "session id saved" || no "session id" "missing"
 [[ ! -e runs/r1/running/T1.pid ]] && ok "slot released" || no "slot" "pid file left"
 
 STUB=fenced run "fenced answer -> 0" 0 yes
-[[ "$(cat $F)" == $'## Findings\nB' ]] && ok "outer markdown fence dropped" || no "fence" "$(cat $F)"
+[[ "$(cat $F)" == $'## Answer\nB' ]] && ok "outer markdown fence dropped" || no "fence" "$(cat $F)"
 
 STUB=answer run "--continue -> 0" 0 yes r1 T1 --continue
 grep -qx -- --session "$tmp/args" && grep -qx ses_1 "$tmp/args" && ok "--continue reuses the session" \
@@ -94,6 +105,14 @@ STUB=startfail-once run "opencode 2 start failure (empty sessionID) -> retried" 
 
 STUB=crash run "opencode exit code passed through" 7 no
 
+# A progress note instead of findings: one more run in the same session with a nudge.
+rm -f "$F"; STUB=progress run "progress note -> nudged once, findings" 0 yes
+[[ "$(cat "$tmp/calls")" == 2 && "$(cat $F)" == $'## Answer\nC [1]' ]] && grep -qx ses_1 "$tmp/args" &&
+  grep -q "was not the findings" "$tmp/args" && ok "nudge resumes the session" || no "nudge" "calls $(cat "$tmp/calls"), $(cat $F 2>/dev/null)"
+rm -f "$F"; STUB=progress-always run "still no findings after the nudge -> findings=no" 0 no
+[[ "$(cat "$tmp/calls")" == 2 && ! -e $F ]] && ok "nudged only once, no findings file" || no "nudge once" "calls $(cat "$tmp/calls")"
+[[ ! -e runs/r1/running/T1.pid ]] && ok "slot released after the nudge" || no "slot" "pid file left"
+
 # implementer pi: stub pi records its args, then plays $STUB (answer | error). Findings = the text of
 # its last assistant message; a model error in the log (pi exits 0 anyway) -> 4.
 cat > "$tmp/bin/pi" <<'EOF'
@@ -104,14 +123,14 @@ echo '{"type":"session","id":"pi-1"}'
 case "$STUB" in
   answer) echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"draft"}]}}'
           echo '{"type":"message_end","message":{"role":"user","content":"tool result"}}'
-          echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"## Findings\nP [1]"}]}}' ;;
+          echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"## Answer\nP [1]"}]}}' ;;
   error)  echo '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"Connection error.: bad port","content":[]}}' ;;
 esac
 EOF
 chmod +x "$tmp/bin/pi"
 echo '{"implementer":"pi"}' > runs/config.json; rm -rf runs/r1/logs "$F"
 STUB=answer run "implementer pi -> 0, findings = last assistant text" 0 yes
-[[ "$(cat $F)" == $'## Findings\nP [1]' ]] && ok "pi findings content" || no "pi findings" "$(cat $F)"
+[[ "$(cat $F)" == $'## Answer\nP [1]' ]] && ok "pi findings content" || no "pi findings" "$(cat $F)"
 for want in pi-guard.ts worker-research --no-approve "read,bash,grep,find,ls"; do
   grep -qF -- "$want" "$tmp/piargs" || no "pi args" "missing $want"
 done

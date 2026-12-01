@@ -21,7 +21,8 @@ write the code.
 2. **Pin the files** it may change/create; everything else is forbidden. More than ~5 → too big:
    tell the orchestrator to split it.
 3. **Pin the check:** the exact test command (run it once: it should fail or not exist yet, and
-   not fail for unrelated reasons). New tests → name the cases (happy path, the edge, the error).
+   not fail for unrelated reasons; with `exec_prefix` in `.orchestra/config.json` run it as
+   `<exec_prefix> '<command>'`). New tests → name the cases (happy path, the edge, the error).
 4. **Steps:** short imperatives, test-first ("add test X, see it fail, then implement"); exact
    names, routes, fields, signatures; existing helpers to reuse (DRY); only what's needed (YAGNI).
    **Don't copy the plan:** if a committed plan spells out the design, types or test cases, write
@@ -32,10 +33,39 @@ write the code.
    Unmet ones are part of this task or an earlier one: peers that must move (vitest 5 → vite ≥ 6)
    and the runtime wherever pinned (CI `node-version`/`python-version`, Dockerfile `FROM`,
    `.nvmrc`/`.python-version`, devcontainer). Put them in Context.
-6. **Out of scope:** the tempting extras (refactors, renames, new deps, formatting other files).
-7. **Attempt ≥ 2:** keep everything, bump `attempt`, add `## Notes from review`, one line per
-   problem: `file:line — what is wrong — what to do instead`.
-8. Save; note the path in `board.md`. As the orchestrator's subagent, reply with the path only
+6. **Verify assumptions:** any tool, flag, library option or platform behaviour the codebase
+   doesn't already exercise gets a one-command spike **in the target image** (the devcontainer or
+   a throwaway `docker run` of the Dockerfile's base); paste command + short output under
+   `## Verified assumptions`. Can't run it → write `UNVERIFIED: <assumption>` there and tell the
+   orchestrator the first task must be the spike. (Ubuntu's apt pandoc with `--sandbox` can't
+   write .docx at all; three tasks were built on it.) A "skip if the tool is missing" test is not
+   proof: name where the real test runs (e.g. a `docker run … <cmd>`), for review to run.
+7. **Threat model** — required when the board marks the task `review: opus`, or it deletes data,
+   decides authorization/ownership, parses untrusted input or crosses a trust boundary. Write
+   `## Threat model` with:
+   - **Who controls the input** (user, the model writing shell commands, another tenant) and what
+     a wrong answer costs (data loss, leak); **the safe direction** (e.g. under-claim, deny).
+   - **Fail closed:** every error, unknown, unreadable or oversized input → the safe direction;
+     list which errors (read errors, truncation, odd file types, symlinks) and what each returns.
+   - **No heuristics:** never decide from parsing shell commands or free text; use structured
+     data (tool inputs, IDs, exact content). If that isn't possible, send the design back to the
+     orchestrator instead of writing the spec.
+   - **Reused helpers:** check each one for silent truncation, skipped errors or caps fine for
+     display but wrong here (a 8 MiB line cap dropped records without an error).
+   - **Adversarial tests** the implementer must add: the inputs that try to make it go the unsafe
+     way (path tricks, symlinks, empty/duplicate content, huge records, unreadable files).
+8. **Standing rules** (put them in Steps when they apply):
+   - **Check-then-act** (read state, then write; 0-rows-updated then re-read): say what each
+     branch returns if the state changes in between; an unexpected state is an error, never
+     success.
+   - **Errors that reach a user** (HTTP responses, UI): fixed messages to the user, details to
+     logs; add a test that an upstream secret string doesn't appear in the response.
+9. **Out of scope:** the tempting extras (refactors, renames, new deps, formatting other files).
+10. **Attempt ≥ 2:** keep everything, bump `attempt`, add `## Notes from review`, one line per
+   problem: `file:line — what is wrong — what to do instead`. Notes show the **same class** of
+   problem as a previous round (e.g. another over-claim) → don't patch the steps again: reply
+   `BLOCKED: design — <class>` so the orchestrator rethinks the design.
+11. Save; note the path in `board.md`. As the orchestrator's subagent, reply with the path only
    (or `BLOCKED: <reason>`).
 
 ## Format
@@ -55,6 +85,10 @@ attempt: 1
 - must NOT touch: everything else (and never .orchestra/, .git/)
 ## Steps
 1. …
+## Verified assumptions          ← only when step 6 applies
+- `<command>` → <short output>
+## Threat model                  ← only when step 7 applies
+…
 ## Done when
 - `<exact test command>` passes      ← first backticked text here = the command review runs
 - <observable behaviour>
@@ -73,6 +107,9 @@ attempt: 1
 | A new dependency | Name it yourself, or keep it out of scope |
 | A version bump with no requirements checked | Check peers/engines; CI and Dockerfile pins are part of it |
 | Secrets, deploy, infra, live-data migrations | Mark the task for Claude, not the worker |
+| A tool/flag chosen from memory ("pandoc --sandbox works") | Spike it in the target image first (step 6) |
+| A delete/auth decision inferred from shell commands or free text | Structured evidence only; else send the design back |
+| An error path that "falls through" to success or skips the item | Fail closed: say the safe result for each error |
 
 ## Done when
 The task file follows the format, lists files + one runnable test command, and a reader with no

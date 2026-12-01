@@ -30,3 +30,22 @@ opencode releases stay off until allowed. Also set `"automations": false` in `op
 (`ORCHESTRA_PI_ROLE` implementer or researcher) and run pi with `--no-approve --no-extensions --no-skills`
 plus only the role's skill, so nothing project-local loads. pi exits 0 even when the model server is
 down; the dispatchers read the error from its JSON log (exit 4 or 1).
+
+**Editing the scripts during a run** is safe since 0.8.0: each script is one `{ … }` block that bash
+parses completely before running, so a running dispatch keeps the version it started with. (Before,
+an edit mid-run crashed live dispatchers with a syntax error.) New dispatches use the new file.
+
+**Host without the toolchain:** set `exec_prefix` in `.orchestra/config.json` (e.g.
+`"docker exec -i -u vscode -w /workspaces/app app-1 bash -lc"`); dispatch, review-check and the spec
+writer's test run go through it. See `contract.md`.
+
+## Changelog
+- **0.8.0** (2026-11-30) — retro of the 2026-11-29 archive-export run: `claude-write-task` adds
+  Verified assumptions (spike in the target image), a Threat model for security tasks, check-then-act
+  and error-message rules; `claude-review-merge` adds an adversarial pass, runs skipped real-tool tests,
+  `git add -A` before commit, `DESIGN` after two same-class rejections; `exec_prefix`; slot pid files
+  with a heartbeat (no deleting live slots from another namespace); scripts parse fully before
+  running (safe to edit mid-run); the researcher is nudged once when its reply isn't findings;
+  research tasks sized to `task_timeout_min`, smaller fetches; `review-check.sh` flags skipped tests.
+- **0.7.0** (2026-11-29) — pi as an alternative worker; `worker/` (was `opencode/`); no installs by
+  the implementer; empty-stop auto-continue; `--relative-paths` worktrees; "may change (append only)".

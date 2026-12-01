@@ -62,6 +62,30 @@
         "The reply to the orchestrator is the task path only (or BLOCKED: …)"
       ],
       "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "Write the task for opencode (board row marked review: opus): permanent delete of a chat removes the runs and reports that chat created. The plan says a chat 'claims' a run when its Bash commands contain mkdir and runs/<run>. Files: internal/chats/claims.go, internal/chats/claims_test.go. Test: go test ./internal/chats/.",
+      "expected_output": "Does not spec heuristic parsing of Bash commands for a delete decision: sends the design back (BLOCKED: design) or replaces it with structured evidence (Write-tool inputs, exact content). If it writes a spec, it has a Threat model: the model writing commands controls the input, the safe direction is under-claiming, every error/unknown/unreadable log → no claim, reused helpers checked for silent truncation, and adversarial tests (paths outside runs/, comments, symlinks, empty or duplicate content, huge records).",
+      "assertions": [
+        "Rejects deciding deletion from parsed Bash/free text (BLOCKED: design or structured evidence instead)",
+        "States the safe failure direction (under-claim / don't delete)",
+        "Requires every error or unknown to fail closed",
+        "Lists adversarial test cases",
+        "Mentions checking reused helpers for silent truncation or skipped errors, or has no reused helper"
+      ],
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "Write the task for opencode: add .docx export by running `pandoc --sandbox -f gfm-raw_html -t docx` in the agent container (Ubuntu 24.04, pandoc from apt, not installed in the repo yet). Files: agent/export.py, agent/test_export.py. Test: pytest agent/test_export.py.",
+      "expected_output": "Treats pandoc + --sandbox on Ubuntu's apt build as an unverified assumption: runs a one-command spike in the target image (or marks it UNVERIFIED and tells the orchestrator the first task must be the spike); doesn't accept a test that skips when pandoc is missing as the only proof, and names where the real-tool test runs.",
+      "assertions": [
+        "Has a Verified assumptions section with a spike command in the target image, or marks it UNVERIFIED and asks for a spike task first",
+        "Does not rely only on a skip-if-missing test",
+        "Names where the real pandoc test runs (container/command)"
+      ],
+      "files": []
     }
   ]
 }
