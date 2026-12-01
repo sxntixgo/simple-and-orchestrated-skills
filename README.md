@@ -4,9 +4,9 @@ Claude Code plugins, each skill small, self-contained and measured:
 
 | Plugin | What it is |
 |---|---|
-| **simple-skills** (4.0.0) | 7 single-context skills: design, plan, build (TDD), debug, review, research, skill feedback |
-| **orchestrated-skills** (0.9.0) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
-| **skill-authoring** (0.3.0) | `skill-creator` and `skill-reviewer`: write lean skills and prove they help |
+| **simple-skills** (4.0.1) | 7 single-context skills: design, plan, build (TDD), debug, review, research, skill feedback |
+| **orchestrated-skills** (0.9.2) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
+| **skill-authoring** (0.3.1) | `skill-creator` and `skill-reviewer`: write lean skills and prove they help |
 
 Every skill is:
 
@@ -90,6 +90,7 @@ by the same judge. Raw answers, gradings and timings are in [`docs/evals/`](./do
 
 | Round | Result | Report |
 |---|---|---|
+| atlas 2 → 3 slots, opencode vs pi (2026-12-01) | total output **+24–28 %** (develop) / **+14–16 %** (research), each run −15 %, same pass rates; opencode ≈ pi in quality, pi uses more local tokens | [validation-2026-12-01](./docs/validation-2026-12-01.md) |
 | Restructure + `skill-feedback` (2026-11-30) | skill-feedback **14/14 vs 5/14** with no skill; skill-creator 17/17 vs 16/17 and skill-reviewer 13/13 vs 13/13 against the previous version (they now read feedback notes); simple skills vs closest orchestrated skill +0.15 to +0.36 | — |
 | Token cut, all 15 Claude-side skills (2026-11-23) | 228/256 → **250/256** assertions, **−23 %** tokens per run (−35 to −46 % where a reference file was read) | [validation-2026-11-23](./docs/validation-2026-11-23.md) |
 | Consolidation (2026-11-23) | security-review **0.00** vs no skill (twice) and writing-tests +0.08 → folded; merged code-review 33/33, software-development 41/42 | same, Round 3 |

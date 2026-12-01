@@ -58,7 +58,7 @@ long orchestrator session is the biggest token cost, more than writing or review
    and fix the tests").
 1. **Set up the run.** Read the plan and the repo's `CLAUDE.md`/`AGENTS.md`.
    Create `.orchestra/<run>/` (run = `YYYY-MM-DD-<slug>`), add `.orchestra/` and `.worktrees/`
-   to `.git/info/exclude`, read or create `.orchestra/config.json` (defaults: `concurrency` 2,
+   to `.git/info/exclude`, read or create `.orchestra/config.json` (defaults: `concurrency` 3,
    `max_rejections` 3, `task_timeout_min` 30, `base_branch` main, `spec_model`/`review_model`
    sonnet; set `test_cmd`/`lint_cmd` from the repo's `CLAUDE.md`).
    Check: working tree clean on `base_branch`; the repo's test command works. ⛔ STOP if not.

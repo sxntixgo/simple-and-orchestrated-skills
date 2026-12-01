@@ -14,7 +14,7 @@ is `contract.md`.
 Rules in one breath: tasks are small with an exact test command; the worker edits only the
 listed files and never commits or pushes; Claude reruns the tests and reads the diff before
 merging; code follows TDD, YAGNI and DRY; after three rejections Claude takes over using the cheapest
-capable model (haiku → sonnet → opus); `concurrency` (default 2) runs tasks in parallel, each in its own
+capable model (haiku → sonnet → opus); `concurrency` (default 3) runs tasks in parallel, each in its own
 git worktree.
 
 Install (Claude side): `/plugin install orchestrated-skills@simple-and-orchestrated-skills` once this marketplace is added.
@@ -40,6 +40,7 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.9.2** (2026-12-01) — default `concurrency` 3: atlas serves 3 slots (measured in `contract.md`).
 - **0.9.1** (2026-12-01) — repo and marketplace renamed to `simple-and-orchestrated-skills`; no behaviour change.
 - **0.9.0** (2026-11-30) — renamed from `orchestration` to `orchestrated-skills` (folder `plugins/orchestrated-skills`, repo `simple-and-orchestrated-skills`); no behaviour change.
 - **0.8.1** (2026-11-30) — terser researcher findings (≤ 8 one-line claims, ≤ 20-word quotes, dates

@@ -60,7 +60,7 @@ if [[ -z "${ORCHESTRA_IN_EXEC:-}" && -f "$cfg" ]]; then
 fi
 
 model="$(conf model)";            model="${model:-atlas/qwen3.8-flash-next}"
-concurrency="$(conf concurrency)"; concurrency="${concurrency:-2}"
+concurrency="$(conf concurrency)"; concurrency="${concurrency:-3}"
 timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-30}"
 # Hang watchdog: kill a run whose log stays EMPTY for stall_empty_s (opencode never started a
 # session: the 2026-11-21 T4 hang sat 30 min with an empty log), or stops GROWING for stall_s (long
