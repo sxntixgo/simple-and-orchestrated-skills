@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# run-research.sh — run every sub-question of a research run with the local researchers, so Claude
+# spends a few short turns per run.
+#
+#   run-research.sh start <run> [id...]   dispatch runs/<run>/tasks/*.md (or these ids), detached,
+#                                         at most `concurrency` (runs/config.json, default 3) at once
+#   run-research.sh wait  <run>           block up to WAIT_S (default 540 s); when all are done print the
+#                                         DISPATCH lines, the draft report (or, if drafting failed, every
+#                                         findings file) and the run's lines from runs/injections.log
+#
+# A researcher that ends without findings is re-dispatched once (--continue) automatically.
+# When the sub-questions are done, one more local run (id "synthesis", no web access needed) reads
+# brief.md and findings/*.md and drafts the report; the script saves it as runs/<run>/report.md, so
+# Claude reads one short draft and edits it instead of reading every findings file and writing it all.
+# Last line of `wait`: RESEARCH run=<run> findings=<ids> missing=<ids> draft=<yes|no> running=<0|1>
+# Run inside the research workspace.
+{
+set -uo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+D="$here/dispatch-research.sh"
+cmd="${1:-}"; run="${2:-}"; shift 2 2>/dev/null || true
+[[ -n "$cmd" && -n "$run" ]] || { echo "usage: run-research.sh start|wait <run> [ids]" >&2; exit 2; }
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; cd "$root" || exit 2
+R="runs/$run"; [[ -d "$R/tasks" ]] || { echo "no $R/tasks" >&2; exit 2; }
+mkdir -p "$R/logs" "$R/findings"
+conc="$(jq -r '.concurrency // 3' runs/config.json 2>/dev/null || echo 3)"
+
+case "$cmd" in
+  start)
+    ids=("$@")
+    (( ${#ids[@]} )) || for f in "$R"/tasks/*.md; do b="$(basename "$f" .md)"; [[ $b == synthesis ]] || ids+=("$b"); done
+    rm -f "$R/findings/synthesis.md" "$R/report.md"
+    printf '%s\n' "${ids[@]}" > "$R/run.ids"; rm -f "$R/run.done"
+    nohup bash -c '
+      run=$1 D=$2 R=$3 conc=$4; shift 4; SYN="$(dirname "$D")/synthesis-task.md"
+      one() { bash "$D" "$run" "$1" > "$R/dispatch-$1.out" 2>&1
+              grep -q "findings=yes" <(tail -1 "$R/dispatch-$1.out") ||
+                bash "$D" "$run" "$1" --continue >> "$R/dispatch-$1.out" 2>&1; }
+      for id in "$@"; do
+        while (( $(jobs -rp | wc -l) >= conc )); do sleep 5; done
+        one "$id" & sleep 2
+      done
+      wait
+      if ls "$R"/findings/*.md >/dev/null 2>&1; then
+        { printf -- "---\nid: synthesis\nrun: %s\n---\n" "$run"; cat "$SYN"; } > "$R/tasks/synthesis.md"
+        sed -i.bak "s|<run>|$run|g" "$R/tasks/synthesis.md" && rm -f "$R/tasks/synthesis.md.bak"
+        one synthesis
+        [[ -s "$R/findings/synthesis.md" ]] && cp "$R/findings/synthesis.md" "$R/report.md"
+      fi
+      touch "$R/run.done"' _ "$run" "$D" "$R" "$conc" "${ids[@]}" >/dev/null 2>&1 &
+    echo "STARTED $run ${ids[*]} (run-research.sh wait $run)"
+    ;;
+  wait)
+    limit="${WAIT_S:-540}"; t=0
+    while [[ ! -f "$R/run.done" ]] && (( t < limit )); do sleep 10; t=$((t + 10)); done
+    if [[ ! -f "$R/run.done" ]]; then
+      n=$(ls "$R"/findings/*.md 2>/dev/null | wc -l | tr -d ' ')
+      echo "findings so far: $n of $(wc -l < "$R/run.ids" | tr -d ' ')"
+      echo "RESEARCH run=$run findings= missing= running=1"; exit 0
+    fi
+    have=() miss=()
+    for id in $(cat "$R/run.ids"); do
+      echo "== $id: $(tail -1 "$R/dispatch-$id.out" 2>/dev/null | cut -c1-90)"
+      if [[ -s "$R/findings/$id.md" ]]; then have+=("$id"); else miss+=("$id"); fi
+    done
+    if [[ -s "$R/report.md" ]]; then
+      echo "== draft report (saved as $R/report.md; edit it in place):"; cat "$R/report.md"; draft=yes
+    else
+      draft=no; echo "== no draft report; findings:"
+      for id in "${have[@]}"; do echo "== findings $id"; cat "$R/findings/$id.md"; echo; done
+    fi
+    inj="$(grep -F "$run" runs/injections.log 2>/dev/null | tail -10)"
+    [[ -n "$inj" ]] && { echo "== injections flagged in this run:"; echo "$inj"; }
+    rm -f "$R/run.done"
+    echo "RESEARCH run=$run findings=$(IFS=,; echo "${have[*]:-}") missing=$(IFS=,; echo "${miss[*]:-}") draft=$draft running=0"
+    ;;
+  *) echo "unknown command $cmd" >&2; exit 2 ;;
+esac
+}

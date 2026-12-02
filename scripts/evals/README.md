@@ -65,3 +65,11 @@ answer, timing and grading), with a summary in `docs/validation-<date>.md`. The 
 `.claude-skills-work/` stays uncommitted.
 
 Script tests: `for t in scripts/tests/*.sh; do bash "$t"; done` (or `bash scripts/ci.sh`).
+
+## Live end-to-end (`e2e/e2e.py`)
+
+Simple skills vs orchestrated skills on real repos and real research, inside the devcontainers,
+with the real local model: `e2e.py run --out <dir> [--only case:pipe,...]`, then `grade` (research
+reports, blind judge) and `report` (Markdown table). Cases in `e2e/cases/` (development specs with
+hidden tests; research questions with assertions). Set `E2E_MODEL_HOST`, `E2E_DEV_CONTAINER`,
+`E2E_RESEARCH_CONTAINER`, `E2E_RESEARCH_WS` for your setup. Results: `docs/validation-2026-12-02-e2e.md`.

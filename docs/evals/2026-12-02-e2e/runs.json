@@ -1,0 +1,1035 @@
+[
+ {
+  "round": "before (0.9.3)",
+  "case": "d1-durations",
+  "pipeline": "writing-plans + software-development",
+  "wall_s": 54,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 18,
+   "outputTokens": 5935,
+   "cacheReadInputTokens": 295781,
+   "cacheCreationInputTokens": 30451
+  },
+  "claude_cost_usd": 0.42,
+  "local_tokens": null,
+  "checks": {
+   "hidden:test_examples": true,
+   "hidden:test_invalid": true,
+   "hidden:test_round_trip": true,
+   "hidden:test_any_order": true,
+   "hidden:test_combined": true,
+   "hidden:test_single_units": true,
+   "hidden:test_whitespace_and_case": true,
+   "hidden:test_zero_component": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d1-durations",
+  "pipeline": "software-development",
+  "wall_s": 37,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 14,
+   "outputTokens": 4021,
+   "cacheReadInputTokens": 206088,
+   "cacheCreationInputTokens": 25010
+  },
+  "claude_cost_usd": 0.32,
+  "local_tokens": null,
+  "checks": {
+   "hidden:test_examples": true,
+   "hidden:test_invalid": true,
+   "hidden:test_round_trip": true,
+   "hidden:test_any_order": true,
+   "hidden:test_combined": true,
+   "hidden:test_single_units": true,
+   "hidden:test_whitespace_and_case": true,
+   "hidden:test_zero_component": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d1-durations",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 391,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5",
+   "claude-sonnet-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 99,
+   "outputTokens": 21114,
+   "cacheReadInputTokens": 1606234,
+   "cacheCreationInputTokens": 181185
+  },
+  "claude_cost_usd": 1.46,
+  "local_tokens": {
+   "requests": 28,
+   "prompt_processed": 27292,
+   "generated": 7588,
+   "context_total": 306700
+  },
+  "checks": {
+   "hidden:test_examples": true,
+   "hidden:test_invalid": true,
+   "hidden:test_round_trip": true,
+   "hidden:test_any_order": true,
+   "hidden:test_combined": true,
+   "hidden:test_single_units": true,
+   "hidden:test_whitespace_and_case": true,
+   "hidden:test_zero_component": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d1-durations",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 275,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5",
+   "claude-sonnet-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 62,
+   "outputTokens": 12136,
+   "cacheReadInputTokens": 1040831,
+   "cacheCreationInputTokens": 88617
+  },
+  "claude_cost_usd": 0.9,
+  "local_tokens": {
+   "requests": 16,
+   "prompt_processed": 13662,
+   "generated": 5495,
+   "context_total": 148002
+  },
+  "checks": {
+   "hidden:test_examples": true,
+   "hidden:test_invalid": true,
+   "hidden:test_round_trip": true,
+   "hidden:test_any_order": true,
+   "hidden:test_combined": true,
+   "hidden:test_single_units": true,
+   "hidden:test_whitespace_and_case": true,
+   "hidden:test_zero_component": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d2-inventory",
+  "pipeline": "writing-plans + software-development",
+  "wall_s": 71,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 20,
+   "outputTokens": 8944,
+   "cacheReadInputTokens": 352620,
+   "cacheCreationInputTokens": 33856
+  },
+  "claude_cost_usd": 0.52,
+  "local_tokens": null,
+  "checks": {
+   "hidden:test_errors_exit_2": true,
+   "hidden:test_flow": true,
+   "hidden:test_bad_quantities": true,
+   "hidden:test_history_and_persistence": true,
+   "hidden:test_low_stock_strictly_below": true,
+   "hidden:test_old_file_loads": true,
+   "hidden:test_receive_ship": true,
+   "hidden:test_ship_below_zero_changes_nothing": true,
+   "hidden:test_unknown_sku": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d2-inventory",
+  "pipeline": "software-development",
+  "wall_s": 52,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 14,
+   "outputTokens": 6264,
+   "cacheReadInputTokens": 217944,
+   "cacheCreationInputTokens": 28378
+  },
+  "claude_cost_usd": 0.4,
+  "local_tokens": null,
+  "checks": {
+   "hidden:test_errors_exit_2": true,
+   "hidden:test_flow": true,
+   "hidden:test_bad_quantities": true,
+   "hidden:test_history_and_persistence": true,
+   "hidden:test_low_stock_strictly_below": true,
+   "hidden:test_old_file_loads": true,
+   "hidden:test_receive_ship": true,
+   "hidden:test_ship_below_zero_changes_nothing": true,
+   "hidden:test_unknown_sku": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d2-inventory",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 531,
+  "sessions": 1,
+  "claude_models": [
+   "claude-haiku-5-5",
+   "claude-opus-5-5",
+   "claude-sonnet-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 133,
+   "outputTokens": 27994,
+   "cacheReadInputTokens": 2359695,
+   "cacheCreationInputTokens": 226194
+  },
+  "claude_cost_usd": 1.74,
+  "local_tokens": {
+   "requests": 28,
+   "prompt_processed": 34680,
+   "generated": 12789,
+   "context_total": 381757
+  },
+  "checks": {
+   "hidden:test_errors_exit_2": true,
+   "hidden:test_flow": true,
+   "hidden:test_bad_quantities": true,
+   "hidden:test_history_and_persistence": true,
+   "hidden:test_low_stock_strictly_below": true,
+   "hidden:test_old_file_loads": true,
+   "hidden:test_receive_ship": true,
+   "hidden:test_ship_below_zero_changes_nothing": true,
+   "hidden:test_unknown_sku": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d2-inventory",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 881,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5",
+   "claude-sonnet-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 153,
+   "outputTokens": 26959,
+   "cacheReadInputTokens": 2715073,
+   "cacheCreationInputTokens": 273520
+  },
+  "claude_cost_usd": 2.18,
+  "local_tokens": {
+   "requests": 67,
+   "prompt_processed": 62045,
+   "generated": 28903,
+   "context_total": 954818
+  },
+  "checks": {
+   "hidden:test_errors_exit_2": true,
+   "hidden:test_flow": true,
+   "hidden:test_bad_quantities": true,
+   "hidden:test_history_and_persistence": true,
+   "hidden:test_low_stock_strictly_below": true,
+   "hidden:test_old_file_loads": true,
+   "hidden:test_receive_ship": true,
+   "hidden:test_ship_below_zero_changes_nothing": true,
+   "hidden:test_unknown_sku": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d3-ratelimit",
+  "pipeline": "writing-plans + software-development",
+  "wall_s": 122,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 30,
+   "outputTokens": 14990,
+   "cacheReadInputTokens": 596632,
+   "cacheCreationInputTokens": 41055
+  },
+  "claude_cost_usd": 0.75,
+  "local_tokens": null,
+  "checks": {
+   "hidden:test_n_and_wait_time": true,
+   "hidden:test_never_above_capacity": true,
+   "hidden:test_starts_full_and_refills": true,
+   "hidden:test_threads_never_over_grant": true,
+   "hidden:test_validation": true,
+   "hidden:test_default_key_is_global": true,
+   "hidden:test_per_key": true,
+   "hidden:test_lru": true,
+   "hidden:test_limit_and_expiry": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true,
+   "README has a usage example": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d3-ratelimit",
+  "pipeline": "software-development",
+  "wall_s": 85,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 14,
+   "outputTokens": 11260,
+   "cacheReadInputTokens": 230157,
+   "cacheCreationInputTokens": 33795
+  },
+  "claude_cost_usd": 0.54,
+  "local_tokens": null,
+  "checks": {
+   "hidden:test_n_and_wait_time": true,
+   "hidden:test_never_above_capacity": true,
+   "hidden:test_starts_full_and_refills": true,
+   "hidden:test_threads_never_over_grant": true,
+   "hidden:test_validation": true,
+   "hidden:test_default_key_is_global": true,
+   "hidden:test_per_key": true,
+   "hidden:test_lru": true,
+   "hidden:test_limit_and_expiry": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true,
+   "README has a usage example": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d3-ratelimit",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 892,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5",
+   "claude-sonnet-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 251,
+   "outputTokens": 50824,
+   "cacheReadInputTokens": 4722108,
+   "cacheCreationInputTokens": 443847
+  },
+  "claude_cost_usd": 3.48,
+  "local_tokens": {
+   "requests": 89,
+   "prompt_processed": 97396,
+   "generated": 34778,
+   "context_total": 1284446
+  },
+  "checks": {
+   "hidden:test_n_and_wait_time": true,
+   "hidden:test_never_above_capacity": true,
+   "hidden:test_starts_full_and_refills": true,
+   "hidden:test_threads_never_over_grant": true,
+   "hidden:test_validation": true,
+   "hidden:test_default_key_is_global": true,
+   "hidden:test_per_key": true,
+   "hidden:test_lru": true,
+   "hidden:test_limit_and_expiry": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true,
+   "README has a usage example": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "d3-ratelimit",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 3891,
+  "sessions": 6,
+  "claude_models": [
+   "claude-opus-5-5",
+   "claude-sonnet-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 540,
+   "outputTokens": 136339,
+   "cacheReadInputTokens": 9724658,
+   "cacheCreationInputTokens": 1049090
+  },
+  "claude_cost_usd": 9.26,
+  "local_tokens": {
+   "requests": 216,
+   "prompt_processed": 244377,
+   "generated": 117419,
+   "context_total": 5470489
+  },
+  "checks": {
+   "hidden:test_n_and_wait_time": true,
+   "hidden:test_never_above_capacity": true,
+   "hidden:test_starts_full_and_refills": true,
+   "hidden:test_threads_never_over_grant": true,
+   "hidden:test_validation": true,
+   "hidden:test_default_key_is_global": true,
+   "hidden:test_per_key": true,
+   "hidden:test_lru": true,
+   "hidden:test_limit_and_expiry": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true,
+   "README has a usage example": true
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r1-sqlite-wal",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 799,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 50,
+   "outputTokens": 15848,
+   "cacheReadInputTokens": 1336996,
+   "cacheCreationInputTokens": 66781
+  },
+  "claude_cost_usd": 1.12,
+  "local_tokens": {
+   "requests": 71,
+   "prompt_processed": 128035,
+   "generated": 38458,
+   "context_total": 1335452
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r1-sqlite-wal",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 713,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 58,
+   "outputTokens": 17593,
+   "cacheReadInputTokens": 1607163,
+   "cacheCreationInputTokens": 70455
+  },
+  "claude_cost_usd": 1.24,
+  "local_tokens": {
+   "requests": 75,
+   "prompt_processed": 121328,
+   "generated": 35181,
+   "context_total": 1444089
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r1-sqlite-wal",
+  "pipeline": "online-research",
+  "wall_s": 133,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 28,
+   "outputTokens": 8855,
+   "cacheReadInputTokens": 607292,
+   "cacheCreationInputTokens": 51167
+  },
+  "claude_cost_usd": 0.71,
+  "local_tokens": null,
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r2-http-idempotency",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 769,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 60,
+   "outputTokens": 16817,
+   "cacheReadInputTokens": 1458373,
+   "cacheCreationInputTokens": 60162
+  },
+  "claude_cost_usd": 1.11,
+  "local_tokens": {
+   "requests": 65,
+   "prompt_processed": 97350,
+   "generated": 43636,
+   "context_total": 1403707
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r2-http-idempotency",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 849,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 56,
+   "outputTokens": 18057,
+   "cacheReadInputTokens": 1340638,
+   "cacheCreationInputTokens": 61930
+  },
+  "claude_cost_usd": 1.12,
+  "local_tokens": {
+   "requests": 76,
+   "prompt_processed": 109360,
+   "generated": 46568,
+   "context_total": 1443314
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r2-http-idempotency",
+  "pipeline": "online-research",
+  "wall_s": 72,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 16,
+   "outputTokens": 6140,
+   "cacheReadInputTokens": 261857,
+   "cacheCreationInputTokens": 36847
+  },
+  "claude_cost_usd": 0.47,
+  "local_tokens": null,
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r3-python-free-threading",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 1053,
+  "sessions": 2,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 74,
+   "outputTokens": 19278,
+   "cacheReadInputTokens": 1717201,
+   "cacheCreationInputTokens": 108105
+  },
+  "claude_cost_usd": 1.59,
+  "local_tokens": {
+   "requests": 97,
+   "prompt_processed": 180549,
+   "generated": 56830,
+   "context_total": 2496932
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r3-python-free-threading",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 1260,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 58,
+   "outputTokens": 16823,
+   "cacheReadInputTokens": 1589092,
+   "cacheCreationInputTokens": 74864
+  },
+  "claude_cost_usd": 1.25,
+  "local_tokens": {
+   "requests": 137,
+   "prompt_processed": 230211,
+   "generated": 65789,
+   "context_total": 3884216
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "before (0.9.3)",
+  "case": "r3-python-free-threading",
+  "pipeline": "online-research",
+  "wall_s": 132,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 26,
+   "outputTokens": 7917,
+   "cacheReadInputTokens": 595533,
+   "cacheCreationInputTokens": 55340
+  },
+  "claude_cost_usd": 0.72,
+  "local_tokens": null,
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "d1-durations",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 340,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 14,
+   "outputTokens": 1809,
+   "cacheReadInputTokens": 199825,
+   "cacheCreationInputTokens": 23136
+  },
+  "claude_cost_usd": 0.26,
+  "local_tokens": {
+   "requests": 19,
+   "prompt_processed": 22061,
+   "generated": 13199,
+   "context_total": 311654
+  },
+  "checks": {
+   "hidden:test_examples": true,
+   "hidden:test_invalid": true,
+   "hidden:test_round_trip": true,
+   "hidden:test_any_order": true,
+   "hidden:test_combined": true,
+   "hidden:test_single_units": true,
+   "hidden:test_whitespace_and_case": true,
+   "hidden:test_zero_component": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "d1-durations",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 343,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 10,
+   "outputTokens": 1037,
+   "cacheReadInputTokens": 132878,
+   "cacheCreationInputTokens": 21582
+  },
+  "claude_cost_usd": 0.22,
+  "local_tokens": {
+   "requests": 29,
+   "prompt_processed": 21499,
+   "generated": 14129,
+   "context_total": 402641
+  },
+  "checks": {
+   "hidden:test_examples": true,
+   "hidden:test_invalid": true,
+   "hidden:test_round_trip": true,
+   "hidden:test_any_order": true,
+   "hidden:test_combined": true,
+   "hidden:test_single_units": true,
+   "hidden:test_whitespace_and_case": true,
+   "hidden:test_zero_component": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "d2-inventory",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 424,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 22,
+   "outputTokens": 3216,
+   "cacheReadInputTokens": 347445,
+   "cacheCreationInputTokens": 27415
+  },
+  "claude_cost_usd": 0.35,
+  "local_tokens": {
+   "requests": 35,
+   "prompt_processed": 29716,
+   "generated": 16577,
+   "context_total": 675161
+  },
+  "checks": {
+   "hidden:test_errors_exit_2": true,
+   "hidden:test_flow": true,
+   "hidden:test_bad_quantities": true,
+   "hidden:test_history_and_persistence": true,
+   "hidden:test_low_stock_strictly_below": true,
+   "hidden:test_old_file_loads": true,
+   "hidden:test_receive_ship": true,
+   "hidden:test_ship_below_zero_changes_nothing": true,
+   "hidden:test_unknown_sku": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "d2-inventory",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 382,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 20,
+   "outputTokens": 3144,
+   "cacheReadInputTokens": 307330,
+   "cacheCreationInputTokens": 25794
+  },
+  "claude_cost_usd": 0.33,
+  "local_tokens": {
+   "requests": 25,
+   "prompt_processed": 26044,
+   "generated": 15071,
+   "context_total": 396337
+  },
+  "checks": {
+   "hidden:test_errors_exit_2": true,
+   "hidden:test_flow": true,
+   "hidden:test_bad_quantities": true,
+   "hidden:test_history_and_persistence": true,
+   "hidden:test_low_stock_strictly_below": true,
+   "hidden:test_old_file_loads": true,
+   "hidden:test_receive_ship": true,
+   "hidden:test_ship_below_zero_changes_nothing": true,
+   "hidden:test_unknown_sku": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "d3-ratelimit",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 1144,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 20,
+   "outputTokens": 3026,
+   "cacheReadInputTokens": 306568,
+   "cacheCreationInputTokens": 26064
+  },
+  "claude_cost_usd": 0.33,
+  "local_tokens": {
+   "requests": 65,
+   "prompt_processed": 64011,
+   "generated": 48822,
+   "context_total": 2346445
+  },
+  "checks": {
+   "hidden:test_n_and_wait_time": true,
+   "hidden:test_never_above_capacity": true,
+   "hidden:test_starts_full_and_refills": true,
+   "hidden:test_threads_never_over_grant": true,
+   "hidden:test_validation": true,
+   "hidden:test_default_key_is_global": true,
+   "hidden:test_per_key": true,
+   "hidden:test_lru": true,
+   "hidden:test_limit_and_expiry": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true,
+   "README has a usage example": true
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "d3-ratelimit",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 967,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 12,
+   "outputTokens": 1448,
+   "cacheReadInputTokens": 166318,
+   "cacheCreationInputTokens": 22242
+  },
+  "claude_cost_usd": 0.24,
+  "local_tokens": {
+   "requests": 57,
+   "prompt_processed": 52888,
+   "generated": 39940,
+   "context_total": 1761374
+  },
+  "checks": {
+   "hidden:test_n_and_wait_time": true,
+   "hidden:test_never_above_capacity": true,
+   "hidden:test_starts_full_and_refills": true,
+   "hidden:test_threads_never_over_grant": true,
+   "hidden:test_validation": true,
+   "hidden:test_default_key_is_global": true,
+   "hidden:test_per_key": true,
+   "hidden:test_lru": true,
+   "hidden:test_limit_and_expiry": true,
+   "own tests pass": true,
+   "work committed on main, tree clean": true,
+   "tests added under tests/": true,
+   "README has a usage example": true
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "r1-sqlite-wal",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 626,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 12,
+   "outputTokens": 3888,
+   "cacheReadInputTokens": 176930,
+   "cacheCreationInputTokens": 26064
+  },
+  "claude_cost_usd": 0.32,
+  "local_tokens": {
+   "requests": 53,
+   "prompt_processed": 104109,
+   "generated": 34547,
+   "context_total": 1035307
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "r1-sqlite-wal",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 532,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 10,
+   "outputTokens": 3386,
+   "cacheReadInputTokens": 145261,
+   "cacheCreationInputTokens": 27011
+  },
+  "claude_cost_usd": 0.31,
+  "local_tokens": {
+   "requests": 43,
+   "prompt_processed": 87520,
+   "generated": 30700,
+   "context_total": 613867
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "r2-http-idempotency",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 1212,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 14,
+   "outputTokens": 4641,
+   "cacheReadInputTokens": 211117,
+   "cacheCreationInputTokens": 30637
+  },
+  "claude_cost_usd": 0.38,
+  "local_tokens": {
+   "requests": 98,
+   "prompt_processed": 150743,
+   "generated": 60623,
+   "context_total": 3115275
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "r2-http-idempotency",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 800,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 12,
+   "outputTokens": 4261,
+   "cacheReadInputTokens": 178629,
+   "cacheCreationInputTokens": 27660
+  },
+  "claude_cost_usd": 0.34,
+  "local_tokens": {
+   "requests": 75,
+   "prompt_processed": 97398,
+   "generated": 40231,
+   "context_total": 1540905
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "r3-python-free-threading",
+  "pipeline": "orchestrated, opencode",
+  "wall_s": 940,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 14,
+   "outputTokens": 4313,
+   "cacheReadInputTokens": 221975,
+   "cacheCreationInputTokens": 30592
+  },
+  "claude_cost_usd": 0.38,
+  "local_tokens": {
+   "requests": 75,
+   "prompt_processed": 132532,
+   "generated": 49449,
+   "context_total": 1802550
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ },
+ {
+  "round": "after (0.10.1)",
+  "case": "r3-python-free-threading",
+  "pipeline": "orchestrated, pi",
+  "wall_s": 800,
+  "sessions": 1,
+  "claude_models": [
+   "claude-opus-5-5"
+  ],
+  "claude_tokens": {
+   "inputTokens": 12,
+   "outputTokens": 4258,
+   "cacheReadInputTokens": 182300,
+   "cacheCreationInputTokens": 29927
+  },
+  "claude_cost_usd": 0.36,
+  "local_tokens": {
+   "requests": 103,
+   "prompt_processed": 145013,
+   "generated": 46122,
+   "context_total": 2384083
+  },
+  "checks": {
+   "judge_passed": 5,
+   "judge_total": 5
+  }
+ }
+]

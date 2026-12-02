@@ -1,0 +1,29 @@
+[
+  {"id": "r1-sqlite-wal",
+   "question": "Should a small multi-process Python service switch its SQLite database from the default rollback journal to WAL mode? Explain what WAL changes for concurrency, how checkpointing works, and the situations where WAL is a bad idea, citing the official SQLite documentation.",
+   "assertions": [
+     "Says that in WAL mode readers do not block the writer and the writer does not block readers, but there is still only one writer at a time",
+     "States that checkpoints run automatically by default when the WAL file reaches 1000 pages (wal_autocheckpoint), and/or explains that a checkpoint copies WAL content back into the database file",
+     "Says WAL does not work over a network filesystem / requires all processes to be on the same host (shared-memory wal-index)",
+     "Mentions that WAL mode is persistent (set once with PRAGMA journal_mode=WAL) or that it adds the -wal and -shm files",
+     "Cites sqlite.org documentation (a URL on sqlite.org) for its main claims"
+   ]},
+  {"id": "r2-http-idempotency",
+   "question": "Which HTTP methods are idempotent according to the current HTTP semantics RFC, is PATCH idempotent, and what does that mean for automatic retries and for API designs that use an Idempotency-Key header? Cite the RFCs.",
+   "assertions": [
+     "Lists PUT and DELETE plus the safe methods (GET, HEAD, OPTIONS, TRACE) as idempotent, citing RFC 9110 (section 9.2.2 or the 'Idempotent Methods' section)",
+     "States that POST and PATCH are not idempotent by definition (PATCH per RFC 5789), while noting a PATCH can be made idempotent (e.g. conditional request with If-Match/ETag)",
+     "Explains that clients/intermediaries may automatically retry idempotent requests but should not automatically retry non-idempotent ones without knowing they are safe to repeat",
+     "Says the Idempotency-Key header is an IETF Internet-Draft (HTTPAPI working group), not a published RFC/standard",
+     "Gives sources (RFC links or IETF datatracker) for these claims"
+   ]},
+  {"id": "r3-python-free-threading",
+   "question": "What is the status of free-threaded (no-GIL) CPython in Python 3.13 and 3.14: how do you get it, is it supported or experimental, what happens with C extensions that are not ready, and what does it cost in single-threaded performance?",
+   "assertions": [
+     "Says 3.13 shipped the free-threaded build as experimental (PEP 703) and that in 3.14 it is officially supported but still optional / not the default build (PEP 779)",
+     "Explains it is a separate build/executable (e.g. python3.13t / python3.14t, or built with --disable-gil), not a switch on the default interpreter",
+     "Says importing a C extension that does not declare free-threading support re-enables the GIL (with a warning), overridable with PYTHON_GIL=0 or -X gil=0",
+     "Gives a single-threaded overhead of roughly 5-10% for 3.14 (and/or notes it was much larger in 3.13)",
+     "Cites python.org / peps.python.org / docs.python.org sources"
+   ]}
+]

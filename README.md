@@ -5,7 +5,7 @@ Claude Code plugins, each skill small, self-contained and measured:
 | Plugin | What it is |
 |---|---|
 | **simple-skills** (4.0.1) | 7 single-context skills: design, plan, build (TDD), debug, review, research, skill feedback |
-| **orchestrated-skills** (0.9.3) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
+| **orchestrated-skills** (0.10.1) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
 | **skill-authoring** (0.3.1) | `skill-creator` and `skill-reviewer`: write lean skills and prove they help |
 
 Every skill is:
@@ -32,9 +32,11 @@ the old marketplace first, or every skill shows up twice.
 
 **Simple or orchestrated?** Simple skills run in Claude's own context and need nothing else. The
 orchestrated ones hand the reading and writing to a local model (opencode or pi) and need that
-setup; Claude plans, checks and merges. Measured 2026-11-30 on the simple skills' own cases, the
-orchestrated skills don't replace them: online-research +0.15, software-development +0.22,
-writing-plans +0.36 over the closest orchestrated skill.
+setup; Claude only splits the work, handles failures and edits the result. Measured live
+(2026-12-02, [validation](./docs/validation-2026-12-02-e2e.md)): the orchestrated skills use
+**25–47 % fewer Claude tokens** for the same results but take **6–10× longer**. Pick simple when
+you're waiting on the result, orchestrated when Claude usage is the limit. writing-plans and
+the other process skills stay simple-only.
 
 ## simple-skills
 
@@ -56,11 +58,11 @@ the model server only when `ORCHESTRA_LLM_URL` (and optionally `ORCHESTRA_LLM_TO
 
 | Skill | Role |
 |---|---|
-| `claude-orchestrate-development` | plan gate → task graph → write/dispatch/review/merge loop, one session per phase |
+| `claude-orchestrate-development` | lean: 1–3 task files pointing at the spec; `lean-run.sh` dispatches, checks and merges; Claude acts only on failures |
 | `claude-write-task` | one precise task spec for the implementer |
 | `claude-dispatch` | run one task with the worker (opencode or pi) in its own worktree |
 | `claude-review-merge` | check scope, tests and lint, then merge, send back or take over |
-| `claude-orchestrate-research` | split a research question across local researchers (opencode or pi), verify, report |
+| `claude-orchestrate-research` | lean: 2–4 sub-questions; `run-research.sh` runs the local researchers and has them draft the report; Claude checks and edits it |
 | `claude-fix-dependabot` | triage Dependabot alerts and fix them through the same loop |
 
 ## skill-authoring: adding or upgrading a skill
@@ -90,6 +92,7 @@ by the same judge. Raw answers, gradings and timings are in [`docs/evals/`](./do
 
 | Round | Result | Report |
 |---|---|---|
+| Live end-to-end, simple vs orchestrated, before/after trimming (2026-12-02) | 0.9.3 orchestrators cost **2–10× more Claude** than the simple skills; trimmed 0.10.1 cost **−25 to −37 %** (development) / **−43 to −47 %** (research) less, all 33 runs pass every check (hidden tests, blind judge); 6–10× longer | [validation-2026-12-02-e2e](./docs/validation-2026-12-02-e2e.md) |
 | atlas 2 → 3 slots, opencode vs pi (2026-12-01) | total output **+24–28 %** (develop) / **+14–16 %** (research), each run −15 %, same pass rates; opencode ≈ pi in quality, pi uses more local tokens | [validation-2026-12-01](./docs/validation-2026-12-01.md) |
 | Restructure + `skill-feedback` (2026-11-30) | skill-feedback **14/14 vs 5/14** with no skill; skill-creator 17/17 vs 16/17 and skill-reviewer 13/13 vs 13/13 against the previous version (they now read feedback notes); simple skills vs closest orchestrated skill +0.15 to +0.36 | — |
 | Token cut, all 15 Claude-side skills (2026-11-23) | 228/256 → **250/256** assertions, **−23 %** tokens per run (−35 to −46 % where a reference file was read) | [validation-2026-11-23](./docs/validation-2026-11-23.md) |

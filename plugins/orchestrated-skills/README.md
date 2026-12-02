@@ -40,6 +40,8 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.10.1** (2026-12-02) — claude-orchestrate-research: a final local run drafts `report.md` from the findings (`synthesis-task.md`); Claude checks and edits the draft instead of reading every findings file and writing the report.
+- **0.10.0** (2026-12-02) — lean orchestrators. The live e2e eval showed 0.9.3 costing 2–10× more Claude than the simple skills. claude-orchestrate-development: ≤ 3 task files pointing at the spec, `scripts/lean-run.sh` dispatches, checks, merges and summarises; no plan gate, board, subagents or diff reading on green. claude-orchestrate-research: 2–4 sub-questions, `scripts/run-research.sh`, no per-claim re-fetching. Now −25 to −47 % Claude vs the simple skills, same results ([validation](../../docs/validation-2026-12-02-e2e.md)). claude-write-task, claude-dispatch and claude-review-merge remain for manual use.
 - **0.9.3** (2026-12-01) — worker-develop: run the task's test command exactly as written (no added env vars, other interpreter or flags); a variant that passes means `blocked`. Eval case 5 (pytest missing): 6/6 runs vs 1/4 before (opencode and pi); all develop cases 30/34 (opencode, one stalled run, passes on rerun) and 34/34 (pi).
 - **0.9.2** (2026-12-01) — default `concurrency` 3: atlas serves 3 slots (measured in `contract.md`).
 - **0.9.1** (2026-12-01) — repo and marketplace renamed to `simple-and-orchestrated-skills`; no behaviour change.
