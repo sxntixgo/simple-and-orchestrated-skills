@@ -27,6 +27,10 @@ conf() { jq -r --arg k "$1" '.[$k] // empty' .orchestra/config.json 2>/dev/null;
 base="$(conf base_branch)"; base="${base:-main}"
 test_cmd="$(conf test_cmd)"
 conc="$(conf concurrency)"; conc="${conc:-3}"
+# exec_prefix (string or array, as in review-check.sh): the host lacks the toolchain, so test_cmd runs
+# through it, in the repo root.
+prefix=()
+[[ -f .orchestra/config.json ]] && while IFS= read -r a; do prefix+=("$a"); done < <(jq -r '.exec_prefix // empty | if type == "array" then .[] else split(" ")[] end' .orchestra/config.json 2>/dev/null)
 
 finish_one() {   # $1 id → prints one block, returns 0 merged / 1 needs review
   local id=$1 W=".worktrees/$run/$1" out rc
@@ -57,7 +61,8 @@ merge_one() {
   sha="$(git rev-parse --short HEAD)"
   local suite=skip
   if [[ -n "$test_cmd" ]]; then
-    if out="$(bash -c "$test_cmd" 2>&1)"; then suite=pass; else suite=fail; echo "$out" | tail -15; fi
+    if (( ${#prefix[@]} )); then out="$("${prefix[@]}" "$test_cmd" </dev/null 2>&1)"; else out="$(bash -c "$test_cmd" 2>&1)"; fi
+    if (( $? == 0 )); then suite=pass; else suite=fail; echo "$out" | tail -15; fi
   fi
   git worktree remove --force "$W" >/dev/null 2>&1; git branch -q -D "orchestra/$run/$id" 2>/dev/null
   echo "MERGED $id $sha suite-on-$base=$suite"

@@ -44,10 +44,15 @@ out=()
 while IFS= read -r f; do
   [[ -z "$f" || "$f" == "RESULT.md" ]] && continue
   hit=0
+  # set -f: the patterns are matched by [[ == ]], not expanded against the files that already
+  # exist (2026-12-02: "may create: internal/store/*.go" expanded to main's files, so a new file
+  # under it was reported out of scope).
+  set -f
   for a in $allowed; do
     # shellcheck disable=SC2053
     [[ "$f" == $a || "$f" == "$a"/* ]] && { hit=1; break; }
   done
+  set +f
   (( hit )) || out+=("$f")
 done < <(git -C "$wt" status --porcelain --untracked-files=all | sed -E 's/^.{3}//; s/.* -> //')
 if (( ${#out[@]} )); then scope="${#out[@]}-out"; ok=0; echo "SCOPE out of scope: ${out[*]}"; else scope=ok; echo "SCOPE ok"; fi

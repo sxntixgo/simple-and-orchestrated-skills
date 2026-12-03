@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # dispatch-research.sh — run ONE research sub-question with a researcher: opencode, or pi when
-# runs/config.json sets "implementer": "pi".
+# runs/config.json sets "implementer": "pi" (or the env RA_RESEARCH_IMPLEMENTER=pi, which wins).
 #
 #   dispatch-research.sh <run> <id>              first attempt
 #   dispatch-research.sh <run> <id> --continue   re-dispatch with review notes (same session)
@@ -34,7 +34,8 @@ conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/nu
 model="$(conf model)";                 model="${model:-atlas/qwen3.8-flash-next}"
 concurrency="$(conf concurrency)";     concurrency="${concurrency:-3}"
 timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-25}"
-implementer="$(conf implementer)";     implementer="${implementer:-opencode}"
+# RA_RESEARCH_IMPLEMENTER (set by an app for all its users, e.g. research-app's admin setting) wins over the config.
+implementer="${RA_RESEARCH_IMPLEMENTER:-$(conf implementer)}"; implementer="${implementer:-opencode}"
 case "$implementer" in
   opencode) ;;
   pi) for f in worker/pi.sh worker/pi-guard.ts worker/agent/researcher.md worker/skills/worker-research/SKILL.md; do

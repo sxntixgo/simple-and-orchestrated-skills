@@ -220,9 +220,21 @@ set_session_args() {
   if [[ $implementer == pi ]]; then pi_has_session && session_args=(-c)
   else sid=$(session_id "$1"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
 }
-start_tries=0; stalls=0
+start_tries=0; stalls=0; ctx_fresh=0
+# A resumed session can outgrow the model's context (2026-12-02: a send-back of a 60-min task got
+# "Context size has been exceeded" on its first request and changed nothing). Then retry once in a
+# fresh session in the same worktree, told to start from the work already there.
+ctx_full_re='Context size has been exceeded|context length|maximum context|exceeds the context|context_length_exceeded'
 while :; do
   run_once
+  if (( ${#session_args[@]} )) && (( ! ctx_fresh )) && [[ $rc -ne 125 ]] && grep -qiE "$ctx_full_re" "$log"; then
+    ctx_fresh=1
+    echo "resumed session exceeded the model's context, retrying once in a fresh session" >&2
+    mv "$log" "$log.ctxfull"
+    session_args=()
+    msg="Continue the attached task in a fresh session: the worktree already has earlier, unfinished work on it (read git status and git diff first, keep what is right). The task file's 'Notes from review' list what is missing. Keep your reads small. Finish with the test command and RESULT.md."
+    continue
+  fi
   if [[ $rc -eq 125 ]]; then
     stalls=$((stalls + 1))
     echo "stalled (no log output: empty ${stall_empty_s}s / quiet ${stall_s}s), killed" >&2
