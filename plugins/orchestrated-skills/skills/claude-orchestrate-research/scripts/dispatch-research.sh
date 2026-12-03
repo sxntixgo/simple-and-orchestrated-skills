@@ -9,7 +9,7 @@
 # Reads runs/<run>/tasks/<id>.md; writes the researcher's final answer to runs/<run>/findings/<id>.md.
 # The researcher can't write files: its last message IS the findings.
 # Last line: DISPATCH <id> exit=<rc> findings=<yes|no> log=<path>
-# Exit: 0 finished, 2 usage/setup, 3 no free slot, 4 llm unreachable, 124 timeout, other = the researcher's.
+# Exit: 0 finished, 2 usage/setup, 3 no free slot (after waiting slot_wait_min), 4 llm unreachable, 124 timeout, other = the researcher's.
 # Every exit prints the DISPATCH line (also early ones: setup error 2, no slot 3, endpoint down 4).
 # A reply that isn't findings (no "## Answer"/"## Claims": a progress note) gets ONE more run in the
 # same session with a fixed nudge.
@@ -27,7 +27,7 @@ die() { echo "$2" >&2; echo "DISPATCH ${id:--} exit=$1 findings=no log=-"; exit 
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; cd "$root"
 dir="runs/$run"; task="$root/$dir/tasks/$id.md"
 [[ -f "$task" ]] || die 2 "missing $task"
-mkdir -p "$dir/logs" "$dir/findings" "$dir/running"
+mkdir -p "$dir/logs" "$dir/findings"
 
 cfg="runs/config.json"
 conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/null; }
@@ -63,12 +63,23 @@ slot_alive() {
   fi
   (( $(date +%s) - $(fmtime "$1") < slot_stale_s ))
 }
-alive=0
-for p in "$dir"/running/*.pid; do
-  [[ -e "$p" ]] || continue
-  if slot_alive "$p"; then alive=$((alive + 1)); else rm -f "$p"; fi
+# Slots are shared by every run of this workspace (runs/.running), since they all use the same
+# model server: two overlapping runs used to start 3 researchers each on 3 model slots, which
+# slowed every researcher toward its timeout. A full house waits (poll 10 s, up to slot_wait_min,
+# default 30) instead of failing; exit 3 only after that.
+slots="runs/.running"; mkdir -p "$slots"
+slot_wait_min="$(conf slot_wait_min)"; slot_wait_min="${slot_wait_min:-30}"
+waited=0
+while :; do
+  alive=0
+  for p in "$slots"/*.pid; do
+    [[ -e "$p" ]] || continue
+    if slot_alive "$p"; then alive=$((alive + 1)); else rm -f "$p"; fi
+  done
+  (( alive < concurrency )) && break
+  (( waited >= slot_wait_min * 60 )) && die 3 "no free slot after ${slot_wait_min} min ($alive running, concurrency $concurrency)"
+  sleep 10; waited=$((waited + 10))
 done
-(( alive < concurrency )) || die 3 "no free slot ($alive running, concurrency $concurrency)"
 
 # Endpoint up? Only when the model server is configured (the private devcontainers set both):
 #   ORCHESTRA_LLM_URL         OpenAI-compatible base URL, e.g. http://localhost:1234/v1
@@ -104,7 +115,7 @@ else
 fi
 tmo=(); command -v timeout >/dev/null && tmo=(timeout "${timeout_min}m")
 
-pidf="$dir/running/$id.pid"
+pidf="$slots/$run.$id.pid"
 echo "$$ $here" > "$pidf"
 ( while kill -0 $$ 2>/dev/null && [[ -e "$pidf" ]]; do touch "$pidf"; sleep "$heartbeat_s"; done ) >/dev/null 2>&1 &
 hb=$!; trap 'kill $hb 2>/dev/null' EXIT

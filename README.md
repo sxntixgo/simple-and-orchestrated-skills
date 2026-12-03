@@ -5,7 +5,7 @@ Claude Code plugins, each skill small, self-contained and measured:
 | Plugin | What it is |
 |---|---|
 | **simple-skills** (4.0.1) | 7 single-context skills: design, plan, build (TDD), debug, review, research, skill feedback |
-| **orchestrated-skills** (0.10.3) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
+| **orchestrated-skills** (0.10.4) | Claude plans, reviews and merges; a local-model worker ([opencode](https://opencode.ai) or [pi](https://github.com/earendil-works/pi)) implements small tasks in git worktrees (also research and Dependabot fixes) |
 | **skill-authoring** (0.3.1) | `skill-creator` and `skill-reviewer`: write lean skills and prove they help |
 
 Every skill is:

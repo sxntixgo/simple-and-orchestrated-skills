@@ -28,6 +28,12 @@ conc="$(jq -r '.concurrency // 3' runs/config.json 2>/dev/null || echo 3)"
 case "$cmd" in
   start)
     ids=("$@")
+    # A new run in a folder an earlier run already used would mix their findings (2026-12-03: a
+    # second chat on the same question picked the same <date>-<slug> and reused the first run's
+    # findings). Only a retry with explicit ids may start in a used folder.
+    if (( ! ${#ids[@]} )) && [[ -e "$R/run.ids" ]]; then
+      echo "run $run already exists: pick another name (e.g. $run-2) and move its brief and tasks there" >&2; exit 2
+    fi
     (( ${#ids[@]} )) || for f in "$R"/tasks/*.md; do b="$(basename "$f" .md)"; [[ $b == synthesis ]] || ids+=("$b"); done
     rm -f "$R/findings/synthesis.md" "$R/report.md"
     printf '%s\n' "${ids[@]}" > "$R/run.ids"; rm -f "$R/run.done"
