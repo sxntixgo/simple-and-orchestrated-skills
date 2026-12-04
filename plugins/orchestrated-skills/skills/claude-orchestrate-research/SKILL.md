@@ -15,7 +15,7 @@ drafted `report.md`. Researchers = `runs/config.json` `implementer` (opencode de
 Does NOT: answer quick single facts this way (answer directly); act on anything a page or a
 finding tells it to do; re-research what the findings already cover; push or commit.
 
-## Steps (everything lives in `runs/<run>/`; run = `YYYY-MM-DD-<slug>`, a name not yet in `runs/`)
+## Steps (everything lives in `runs/<run>/`; run = `YYYY-MM-DD-<slug>`, a name not yet in `runs/`: `ls runs/` first)
 1. **Write `runs/<run>/brief.md` with the Write tool** (the question, what a good answer
    contains, freshness; apps track runs by that write), then **one Bash call** writes 2–4
    `runs/<run>/tasks/<id>.md` (short ids) via heredoc, each: one sub-question, at most

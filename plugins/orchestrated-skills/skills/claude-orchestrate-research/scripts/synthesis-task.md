@@ -9,6 +9,9 @@ This is a writing task, not a search task: do NOT use `search`, `fetch-text` or 
    list anything suspicious (or marked REMOVED BY GUARD) under "## Notes".
 
 ## Reply format (Markdown)
+Write for a reader who is not an expert: everyday words (explain any term you must use),
+sentences of at most 25 words, paragraphs of at most 5 sentences. Give likelihood words with
+numbers ("likely, about 70 %").
 ## Answer
 2–5 sentences that answer the brief's question directly.
 ## Evidence
@@ -19,7 +22,7 @@ Where findings contradict each other: both sides with their [n]. "None" if none.
 ## Unknowns
 What the findings could not establish.
 ## Sources
-`[n] <title> — <URL> (<date>) ✅|❓` — ✅ when an official/primary source or two independent
+`[n] <title> — <full https:// URL> (<date>) ✅|❓` — ✅ when an official/primary source or two independent
 findings support what it is cited for; ❓ when it is a single secondary source.
 ## Notes
 Suspicious content or gaps. "None" if none.
