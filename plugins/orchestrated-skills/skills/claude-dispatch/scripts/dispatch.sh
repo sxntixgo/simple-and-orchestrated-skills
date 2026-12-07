@@ -126,6 +126,10 @@ if [[ -n "${ORCHESTRA_LLM_URL:-}" ]]; then
       -H 'Content-Type: application/json' --data-binary @- "${ORCHESTRA_LLM_URL%/}/models")
   [[ "$code" != 000 ]] || die 4 "model server answers small requests but not a 256 KB one (${probe_s}s): the network path drops large uploads"
 fi
+# The worker's context window must fit one request's share of the server's context (LM Studio splits
+# context_length over its parallel slots); a larger one never compacts and overflows mid-task.
+ctxchk="$plugin/skills/claude-dispatch/scripts/context-check.sh"
+if [[ -f "$ctxchk" ]]; then bash "$ctxchk" "$implementer" "$model" || die 2 "worker context window too large for the model server (see above)"; fi
 
 # Worktree
 wt="$root/.worktrees/$run/$id"; branch="orchestra/$run/$id"

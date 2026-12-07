@@ -35,7 +35,7 @@ Does NOT: write the task (→ `claude-write-task`), judge or merge the result (�
    |---|---|
    | exit=0, result=yes | finished → `claude-review-merge` |
    | exit=0, result=no | no RESULT.md, although a run that changed nothing was already nudged once automatically → check the log tail, send back once with "write RESULT.md" |
-   | exit=2 | setup error (missing task, worktree exists/missing) → fix it, redispatch |
+   | exit=2 | setup error (missing task, worktree exists/missing, or the implementer's context window is larger than the server gives one request: stderr says the number to set) → fix it, redispatch |
    | exit=3 | no free slot → wait for a running task, retry |
    | exit=4 | **the model server (LLM endpoint) is unreachable** or refuses (bad token, unknown model) → pause all dispatching, check the server / ops status, tell the user; don't retry in a loop |
    | exit=124 | timeout → read the log tail; split the task or take it over |

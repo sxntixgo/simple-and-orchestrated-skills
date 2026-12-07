@@ -56,20 +56,20 @@ F=runs/r1/findings/T1.md
 
 run "missing task file -> 2" 2 no
 
-mkdir -p runs/r1/tasks runs/r1/running && echo "# sub-question" > runs/r1/tasks/T1.md
-echo '{"concurrency":1}' > runs/config.json
-sleep 60 & sleeper=$!; echo $sleeper > runs/r1/running/T0.pid
+mkdir -p runs/r1/tasks runs/.running && echo "# sub-question" > runs/r1/tasks/T1.md
+echo '{"concurrency":1,"slot_wait_min":0}' > runs/config.json   # full house: fail at once, no wait
+sleep 60 & sleeper=$!; echo $sleeper > runs/.running/T0.pid
 run "no free slot -> 3" 3 no
 kill $sleeper 2>/dev/null; wait $sleeper 2>/dev/null; sleeper=
 
 ORCHESTRA_LLM_URL=http://127.0.0.1:9/v1 run "model server unreachable -> 4" 4 no
 # Slots: a pid file from another container/host ("<pid> <where>") counts while its heartbeat is
 # fresh, and is removed once stale; a dead pid from here is removed.
-echo "999999 other-host/x" > runs/r1/running/T9.pid
+echo "999999 other-host/x" > runs/.running/T9.pid
 run "pid from elsewhere, fresh -> no free slot" 3 no
-touch -t 202001010000 runs/r1/running/T9.pid
+touch -t 202001010000 runs/.running/T9.pid
 ORCHESTRA_LLM_URL=http://127.0.0.1:9/v1 run "pid from elsewhere, stale -> removed" 4 no
-[[ ! -e runs/r1/running/T9.pid ]] && ok "stale pid file removed" || no "stale pid" "kept"
+[[ ! -e runs/.running/T9.pid ]] && ok "stale pid file removed" || no "stale pid" "kept"
 
 # A path that answers small requests but drops large uploads (2026-11-29) must fail fast with 4,
 # not let opencode retry for minutes; a healthy server must still pass the probe.
@@ -84,7 +84,7 @@ kill $fakepid 2>/dev/null; wait $fakepid 2>/dev/null; rm -f "$F"
 STUB=answer run "answer -> 0, findings = text after the last step" 0 yes
 [[ "$(cat $F)" == $'## Answer\nA [1]' ]] && ok "findings drop the earlier draft" || no "findings content" "$(cat $F)"
 [[ "$(cat runs/r1/logs/T1.session 2>/dev/null)" == ses_1 ]] && ok "session id saved" || no "session id" "missing"
-[[ ! -e runs/r1/running/T1.pid ]] && ok "slot released" || no "slot" "pid file left"
+[[ ! -e runs/.running/r1.T1.pid ]] && ok "slot released" || no "slot" "pid file left"
 
 STUB=fenced run "fenced answer -> 0" 0 yes
 [[ "$(cat $F)" == $'## Answer\nB' ]] && ok "outer markdown fence dropped" || no "fence" "$(cat $F)"
@@ -111,7 +111,7 @@ rm -f "$F"; STUB=progress run "progress note -> nudged once, findings" 0 yes
   grep -q "was not the findings" "$tmp/args" && ok "nudge resumes the session" || no "nudge" "calls $(cat "$tmp/calls"), $(cat $F 2>/dev/null)"
 rm -f "$F"; STUB=progress-always run "still no findings after the nudge -> findings=no" 0 no
 [[ "$(cat "$tmp/calls")" == 2 && ! -e $F ]] && ok "nudged only once, no findings file" || no "nudge once" "calls $(cat "$tmp/calls")"
-[[ ! -e runs/r1/running/T1.pid ]] && ok "slot released after the nudge" || no "slot" "pid file left"
+[[ ! -e runs/.running/r1.T1.pid ]] && ok "slot released after the nudge" || no "slot" "pid file left"
 
 # implementer pi: stub pi records its args, then plays $STUB (answer | error). Findings = the text of
 # its last assistant message; a model error in the log (pi exits 0 anyway) -> 4.

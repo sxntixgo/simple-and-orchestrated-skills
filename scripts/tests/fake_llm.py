@@ -1,6 +1,7 @@
 """Fake OpenAI-compatible model server for the dispatch tests (stdlib only, Python 3.9+).
 
-GET  anything -> 200 (the /models health check).
+GET  anything -> 200 (the /models health check); GET /api/v1/models answers $FAKE_MODELS when set
+     (LM Studio's native model list: loaded instances with context_length and parallel).
 POST anything -> body read, 400 (what LM Studio answers a POST to /models).
 With FAKE=stall, a POST body over 100 KB is never read nor answered: the failure seen
 2026-11-29, when a stale route sent puck's traffic to ops through the router and large
@@ -20,6 +21,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
+        native = os.environ.get("FAKE_MODELS")
+        if native and self.path.startswith("/api/v1/models"):
+            self.wfile.write(native.encode())
+            return
         self.wfile.write(b'{"data":[]}')
 
     def do_POST(self):
