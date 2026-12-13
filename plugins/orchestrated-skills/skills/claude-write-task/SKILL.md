@@ -20,9 +20,23 @@ write the code.
    don't exist, say what you looked for, and never invent a pattern's location.
 2. **Pin the files** it may change/create; everything else is forbidden. More than ~5 → too big:
    tell the orchestrator to split it.
+   **Map what it must read.** The worker has a fixed step budget (~20 s each). Left to map
+   unfamiliar code itself, it spends most of its steps reading, and runs out before it reports:
+   every port task that spanned many files hit a 250-step cap, while the mapped re-splits
+   finished in 113–143 steps. When the task depends on existing code beyond the files it
+   changes, write a `## Read map` with:
+   - the files and line ranges to read, in order;
+   - short schemas or types pasted in;
+   - source → target for every helper to reuse or translate.
+
+   End the map with "read only these; open other files only if the map is wrong, and say so in
+   RESULT.md". More than ~15 files to read → too wide: tell the orchestrator to split it.
 3. **Pin the check:** the exact test command (run it once: it should fail or not exist yet, and
    not fail for unrelated reasons; with `exec_prefix` in `.orchestra/config.json` run it as
    `<exec_prefix> '<command>'`). New tests → name the cases (happy path, the edge, the error).
+   The check must cover what the change can break, not only the new code. If other packages'
+   tests depend on the changed code, add their command too. (A gate that ran only the new
+   package missed that housekeeping tests needed scan and upload.)
 4. **Steps:** short imperatives, test-first ("add test X, see it fail, then implement"); exact
    names, routes, fields, signatures; existing helpers to reuse (DRY); only what's needed (YAGNI).
    **Don't copy the plan:** if a committed plan spells out the design, types or test cases, write
@@ -82,6 +96,10 @@ attempt: 1
 # <one-line goal>
 ## Context
 2–6 lines: why, where it fits, the pattern to copy (file:line), version requirements.
+## Read map                      ← when step 2 calls for one
+1. `path/x.py:40-120`: what it is for
+- helpers: `fn_a` (x.py:40) → `FnA` (x.go:12)
+Read only these; open other files only if the map is wrong, and say so in RESULT.md.
 ## Files
 - may change: path/a.py, path/test_a.py
 - may create: path/b.py
@@ -107,6 +125,7 @@ attempt: 1
 | No exact test command | Add one; a task without a check can't be reviewed |
 | Steps run a test command different from the one under Done when (e.g. `-race` only in Steps) | Use the same command, flags included: review runs only Done when's |
 | Long *why*, little *what* | Cut Context to 2–6 lines |
+| The worker must read code you haven't mapped | Add the read map (step 2) |
 | A new dependency | Name it yourself, or keep it out of scope |
 | A version bump with no requirements checked | Check peers/engines; CI and Dockerfile pins are part of it |
 | Secrets, deploy, infra, live-data migrations | Mark the task for Claude, not the worker |

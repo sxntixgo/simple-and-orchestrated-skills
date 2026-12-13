@@ -2,8 +2,9 @@
 
 Shared by the Claude-side skills (`claude-orchestrate-development`, `claude-write-task`, `claude-dispatch`,
 `claude-review-merge`) and the worker side in `worker/` (`implementer` agent + `worker-develop` skill, `researcher` agent +
-`worker-research` skill), run by opencode or pi (`implementer` in config; pi reads the agents' rules as
-system prompt and gets their permissions from `worker/pi-guard.ts`, helpers in `worker/pi.sh`).
+`worker-research` skill), run by opencode; researchers may also run on pi (`implementer` in `runs/config.json`; pi reads the
+researcher's rules as system prompt and gets its permissions from `worker/pi-guard.ts`, helpers in
+`worker/pi.sh`).
 Change it only with a version bump here and in every file that cites it.
 
 ## Files (all inside the target repo, never committed)
@@ -15,7 +16,6 @@ Change it only with a version bump here and in every file that cites it.
     tasks/<id>.task.md        what to build (claude-write-task)
     tasks/<id>.result.md      what was built (copied from the worktree by claude-review-merge)
     logs/<id>.<n>.jsonl       the implementer's event log, one per attempt (claude-dispatch)
-    logs/<id>.pi-sessions/    pi only: its session files (a send-back resumes the latest)
 .worktrees/<run>/<id>/        one git worktree per dispatched task, branch orchestra/<run>/<id>
 ```
 `.orchestra/` and `.worktrees/` go in `.git/info/exclude` (not `.gitignore`: nothing to commit).
@@ -53,10 +53,8 @@ news share the same slots.
 `stall_empty_s` / `stall_s` = the dispatcher kills a run whose log is still empty after
 `stall_empty_s`, or has not grown for `stall_s` (long enough for a quiet install or test run), and
 retries it `stall_retries` times (continuing the session if one started); then exit 125.
-`implementer` = `opencode` (default) or `pi` (since 2026-11-29, pi 1.7: same rules as system prompt,
-the `worker-develop` skill, `worker/pi-guard.ts` for the permissions; installed by the shared
-devcontainer `install.sh`, `~/.local/node/bin/pi`). pi exits 0 on model errors; the dispatchers read
-its log and report 4 (server down, auth, unknown model) or 1 (other model error).
+`implementer` = `opencode` (the only value for development since 0.11.0; `pi` is refused with exit 2.
+On a large task pi produced equivalent code but was slower per turn and ran out of time, 2026-12-13).
 `max_rejections` = rejected attempts before Claude takes the task over (3 → the implementer gets 3 tries).
 Two rejections for the same class of problem end earlier: the review replies `DESIGN <id> <class>` and
 the orchestrator reworks the design instead of resending the task.
@@ -99,7 +97,7 @@ attempt: 1             # bumped on each send-back
 ---
 id: T3
 attempt: 1
-status: done | blocked
+status: done | blocked | in-progress   # in-progress: the worker ran out of budget; work is left
 ---
 ## Changed
 - path/a.py: what and why (one line each)

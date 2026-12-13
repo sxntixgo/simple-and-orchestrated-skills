@@ -5,17 +5,32 @@ description: Steps for implementing one development task from an attached task.m
 
 # Develop a task
 
+## Budget
+You have a limited number of tool calls and minutes (the first message says how many). Every call
+costs about 20 seconds. A run that uses them up stops with no report and all its work is wasted,
+so spend calls on writing and testing, not on reading in small pieces.
+
 ## Steps
 1. **Read the whole task.md.** Note: files you may change/create, the exact test command in
    "Done when", what is out of scope, and any "Notes from review" (attempt ≥ 2: those come first).
-2. **Read before writing.** Open every file you will change and the pattern file named in
-   Context. Copy its style: naming, error handling, test layout.
+2. **Read before writing.** Open every file you will change, the pattern file named in Context,
+   and the task's `## Read map` if it has one (read only what it lists). Copy the pattern's style:
+   naming, error handling, test layout.
+   **How to read:** use the read tool, never `sed -n`, `cat`, `head` or `tail` in the shell.
+   - Read a whole file in one call: leave out `limit` (it returns up to 2000 lines). For a
+     longer file, continue at the offset it gives you.
+   - With a read map, read each listed range in one call.
+   - Read each part once; take notes in your reply instead of reading it again.
+   - To find something, use grep, then read the matching range.
 3. **Run the test command once, exactly as written,** before changing anything, to see where you
    start. Exactly = no added env vars (`PYTHONPATH=…`), no other interpreter or path
    (`/usr/local/…/python`, `.venv/bin/…`), no extra flags or `cd`. If it fails for a reason
    unrelated to the task (missing tool, broken setup), stop: report `blocked` with the error.
    Never install the missing tool (pip, uv, apt…) and never make the tests pass some other way:
    a variant that passes is still a swapped command. The environment is Claude's to fix.
+   Then write a first RESULT.md with `status: in-progress`: what you plan to change, and the
+   starting test output. Update it after each behaviour you finish, so a run that is cut off
+   still says what is done and what is left.
 4. **TDD, one behaviour at a time.** Write the test for the next behaviour, run it, see it fail
    for the right reason (not an import or syntax error). Then step 5. Repeat per behaviour.
    No test-after: every behaviour change needs a test that would fail without it.
@@ -30,7 +45,9 @@ description: Steps for implementing one development task from an attached task.m
    Changed a file that isn't listed? Revert it, and say so under Deviations. One exception: an
    empty support file the test command needs to find the tests at all (e.g. `tests/__init__.py`)
    — keep it, and list it under Deviations with why.
-8. **Write RESULT.md** (below). Always, also when blocked.
+8. **Write the final RESULT.md** (below), `done` or `blocked`. Always, also when blocked.
+   When about four fifths of your calls or minutes are used, stop where you are and write it
+   now. Give the status `in-progress` if work is left, and say exactly what is left.
 
 ## RESULT.md (at the worktree root)
 Claude checks every claim against the diff and by rerunning the tests: report exactly what happened.
@@ -39,7 +56,7 @@ Claude checks every claim against the diff and by rerunning the tests: report ex
 ---
 id: <id from task.md>
 attempt: <attempt from task.md>
-status: done            # or: blocked
+status: done            # or: blocked, or in-progress (out of budget, work left)
 ---
 ## Changed
 - path/file.py: what changed and why (one line per file)
@@ -68,5 +85,7 @@ outcome: <N passed, M failed>   # copy the numbers from the output
 - Edit files outside the list, add dependencies the task doesn't name, or "fix" other things
   you notice (mention them under Questions instead).
 - Change a test so it passes instead of fixing the code.
+- Let tests write into the source tree (caches, downloads, fixtures they generate): use a
+  temporary directory.
 - Commit (not even RESULT.md), push, or switch branches. Use the network only when a task step
   needs it (e.g. `npm install`).

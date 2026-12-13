@@ -1,15 +1,15 @@
 # orchestration
 
 Claude Code orchestrates and reviews; a worker on a local model (here qwen3.8-flash-next on atlas)
-implements small, precise tasks, each in its own git worktree. The worker is **opencode** (default)
-or **pi** (`"implementer": "pi"` in `.orchestra/config.json` / `runs/config.json`). The format both sides share
+implements small, precise tasks, each in its own git worktree. The worker is **opencode**; researchers
+may instead run on **pi** (`"implementer": "pi"` in `runs/config.json`). The format both sides share
 is `contract.md`.
 
 | Side | What | Where |
 |---|---|---|
 | Claude Code | `claude-orchestrate-development`, `claude-write-task`, `claude-dispatch`, `claude-review-merge`, `claude-orchestrate-research`, `claude-fix-dependabot` | `skills/` (this plugin) |
 | Worker (opencode) | agent `implementer`; agent `researcher`; skills `worker-develop`, `worker-research` | `worker/` → copy `agent/` and `skills/` to `~/.config/opencode/` |
-| Worker (pi) | the same agents' rules and skills, loaded by the dispatchers; permissions in `worker/pi-guard.ts`, helpers in `worker/pi.sh` | nothing to copy; pi needs only `~/.pi/agent/models.json` (provider `atlas`) |
+| Worker (pi, research only) | the researcher's rules and skill, loaded by `dispatch-research.sh`; permissions in `worker/pi-guard.ts`, helpers in `worker/pi.sh` | nothing to copy; pi needs only `~/.pi/agent/models.json` (provider `atlas`) |
 
 Rules in one breath: tasks are small with an exact test command; the worker edits only the
 listed files and never commits or pushes; Claude reruns the tests and reads the diff before
@@ -26,10 +26,10 @@ opencode inside the worktree (v2 has no `--dir`), and the agents use v2's native
 list: deny everything first, then allow only what each role needs, so tools added in later
 opencode releases stay off until allowed. Also set `"automations": false` in `opencode.json`.
 
-**pi** (tested with 1.7.0, 2026-11-29) has no permission rules: the dispatchers load `worker/pi-guard.ts`
-(`ORCHESTRA_PI_ROLE` implementer or researcher) and run pi with `--no-approve --no-extensions --no-skills`
+**pi** (tested with 1.7.0, 2026-11-29; research only since 0.11.0) has no permission rules:
+`dispatch-research.sh` loads `worker/pi-guard.ts` (researcher rules) and runs pi with `--no-approve --no-extensions --no-skills`
 plus only the role's skill, so nothing project-local loads. pi exits 0 even when the model server is
-down; the dispatchers read the error from its JSON log (exit 4 or 1).
+down; the dispatcher reads the error from its JSON log (exit 4 or 1).
 
 **Editing the scripts during a run** is safe since 0.8.0: each script is one `{ … }` block that bash
 parses completely before running, so a running dispatch keeps the version it started with. (Before,
@@ -40,6 +40,7 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.11.0** (2026-12-13) — From the books Go port (6 of 24 worker runs hit the 250-step cap; the mapped re-splits finished in 113–143 steps). claude-orchestrate-development and claude-write-task: a `## Read map` (files and line ranges in order, schemas, source → target helpers, "read only these") when the worker must read existing code; split tasks needing more than ~15 files read; the check covers what the change can break. worker-develop and the implementer agent: a stated budget, whole-file reads with the read tool (no `sed`/`cat` slices: every "truncated" read came from the model's own small `limit`), an early `status: in-progress` RESULT.md, the final one at four fifths of the budget, tests never write into the source tree; agent `steps` 80 → 250 (as deployed). claude-dispatch: the first message states the budget; a stop without a final RESULT.md (missing or `in-progress`) is continued once even when files changed; pi is no longer a development implementer (refused, exit 2): on a large task it was slower per turn than opencode and ran out of time. pi stays a researcher runtime; `pi-guard.ts` is researcher-only.
 - **0.10.6** (2026-12-06) — claude-dispatch and claude-orchestrate-research: `context-check.sh` refuses (exit 2) a worker whose configured context window (opencode `limit.context`, pi `contextWindow`) is larger than one request's share on an LM Studio server (`context_length / parallel` from `/api/v1/models`), or that declares none: such a worker never compacts and overflows mid-task (262k declared, ~87k served with 3 slots). `DISPATCH_SKIP_CONTEXT_CHECK=1` skips it. The research dispatch tests use the shared slot folder `runs/.running` again.
 - **0.10.5** (2026-12-04) — claude-orchestrate-research: the synthesis writes for a non-expert reader (everyday words, sentences of at most 25 words, likelihood words with numbers, full `https://` URLs in Sources); the orchestrator lists `runs/` before naming a run, and a refused run name says to write `brief.md` again with the write tool (apps track runs by that write).
 - **0.10.4** (2026-12-03) — claude-orchestrate-research: researcher slots are shared by every run of a workspace (`runs/.running`) and a full house waits for a free slot (poll 10 s, up to `slot_wait_min`, default 30) instead of failing, so overlapping runs slow down instead of losing findings; `run-research.sh start` refuses a run name an earlier run already used (a second chat on the same question reused the first run's findings).

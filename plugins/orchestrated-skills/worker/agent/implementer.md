@@ -2,7 +2,7 @@
 description: Implements exactly one orchestration task (task.md) in its own git worktree, runs the task's tests, and reports in RESULT.md. Never commits or pushes.
 mode: primary
 model: atlas/qwen3.8-flash-next
-steps: 80
+steps: 250
 # opencode 2 rules, last match wins: deny everything (incl. tools added in later releases), then allow what the job needs.
 permissions:
   - { action: "*", resource: "*", effect: deny }
@@ -63,3 +63,6 @@ Rules:
    nothing the task doesn't ask for; reuse existing helpers instead of copying logic.
    Claude rejects code that breaks these.
 7. Be brief in chat. The report goes in RESULT.md.
+8. You have at most 250 tool steps and the minutes the first message gives. Read files whole
+   with the read tool, not in shell slices, and write the final RESULT.md before step ~200 (see
+   the skill's Budget).

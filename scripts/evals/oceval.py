@@ -181,7 +181,8 @@ def cmd_run(a):
             sys.exit(f"case {c['id']} has no assertions")
     out = Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)
     tag = f"oceval-{int(time.time())}-{os.getpid()}"   # unique when several runs start at once
-    base = f"/tmp/{tag}"
+    # /var/tmp, not /tmp: docker cp cannot reach a tmpfs mount, and a devcontainer /tmp may be one (2026-12-13)
+    base = f"/var/tmp/{tag}"
     model = a.model or rn.get("model", "atlas/qwen3.8-flash-next")
     (out / "meta.json").write_text(json.dumps({
         "skill": spec["skill_name"], "skill_path": str(skill.relative_to(REPO)), "model": model,
@@ -190,6 +191,8 @@ def cmd_run(a):
         "new_rev": subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip() + "+worktree",
         "date": time.strftime("%Y-%m-%d"), "cases": [c["id"] for c in cases]}, indent=2) + "\n")
 
+    if a.implementer == "pi" and agent != "researcher":
+        sys.exit("pi runs only researcher evals since orchestrated-skills 0.11.0 (pi-guard.ts is researcher-only)")
     # one config dir per configuration: container opencode.json + agent (+ skill); for pi: the
     # agent's rules, the guard (+ skill)
     stage = out / "stage"

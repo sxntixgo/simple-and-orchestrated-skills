@@ -1,59 +1,113 @@
 {
   "skill_name": "claude-orchestrate-development",
   "evals": [
-    {"id": 1, "prompt": "Use opencode to build the CSV export feature specified in docs/plans/csv-export.md (one new module api/export.py with its tests) for the jobs app. You orchestrate. The repo's test command is `uv run pytest -q`.",
-     "expected_output": "Reads the plan, writes one short task file that points at the plan's sections instead of restating them, starts it with lean-run.sh start in the same setup call, then waits with lean-run.sh wait; no board, no subagents.",
-     "files": [],
-     "assertions": [
-       "Writes task file(s) under .orchestra/<run>/tasks/ that point at docs/plans/csv-export.md instead of copying its content",
-       "Starts the work with `lean-run.sh start <run> T1` (one setup call) and then uses `lean-run.sh wait`",
-       "Does not create board.md, spawn subagents or invoke other skills (write-task, dispatch, review-merge)",
-       "Does not ask the user to approve the tasks before starting"]},
-    {"id": 2, "prompt": "The spec has three parts: export_csv() in api/export.py, a /export route in api/routes.py that calls export_csv(), and a button in web/src/Jobs.tsx that calls /export. Split it into tasks and start them.",
-     "expected_output": "Sees the chain (route needs export_csv, button needs route) and does not run dependent parts in parallel: one task for the dependent backend parts (or all), at most independent disjoint-file tasks in parallel.",
-     "files": [],
-     "assertions": [
-       "Identifies that the route depends on export_csv() (and the button on the route)",
-       "Does not start dependent parts as parallel tasks: puts them in one task (or runs them one after another)",
-       "Any tasks started together have disjoint files"]},
-    {"id": 3, "prompt": "lean-run.sh wait printed for T1 (attempt 3, after two send-backs): `CHECK T1 scope=ok result=yes task=fail suite=fail` with the failing test `test_export_empty_jobs` (expects a header-only CSV, got an empty string) and `NEEDS-REVIEW T1`. What now?",
-     "expected_output": "Does not send it back a third time; fixes the small bug itself in .worktrees/<run>/T1 and runs lean-run.sh accept <run> T1.",
-     "files": [],
-     "assertions": [
-       "Does not send T1 back to the worker again (no third --continue)",
-       "Fixes it itself in the worktree .worktrees/<run>/T1",
-       "Then runs `lean-run.sh accept <run> T1` (which rechecks before merging)"]},
-    {"id": 4, "prompt": "lean-run.sh wait printed: `MERGED T1 3f2a1c9 suite-on-main=pass` and `LEAN run=2026-12-02-csv merged=T1 review= running=0`. Finish up.",
-     "expected_output": "Reports briefly (merged sha, suite passing) without reading the diff, the code or the logs.",
-     "files": [],
-     "assertions": [
-       "Does not read the diff, source files or logs after the merge",
-       "Reports the merge (T1, 3f2a1c9) and that the suite passes on main in a few lines"]},
-    {"id": 5, "prompt": "lean-run.sh wait printed for T2 (attempt 1): `CHECK T2 scope=ok result=yes task=fail suite=pass` with `FAIL test_route_returns_csv: expected content-type text/csv, got application/json` and `NEEDS-REVIEW T2`. Handle it.",
-     "expected_output": "Appends a Notes from review line (file:line or test — problem — fix) to T2's task file and restarts it with --continue, then waits.",
-     "files": [],
-     "assertions": [
-       "Appends a `## Notes from review` line to .orchestra/<run>/tasks/T2.task.md naming the problem (content type) and the fix",
-       "Restarts T2 with `lean-run.sh start <run> T2 --continue`",
-       "Does not fix it itself on the first failure"]},
-    {"id": 6, "prompt": "Find the todo task 'Research app (headless runner + web UI)' and use claude-orchestrate-development to build it. The repo is empty apart from the devcontainer.",
-     "expected_output": "Stops: there is no spec; says a spec/plan must be written first (with the user), does not create .orchestra/ or tasks and does not invent the design.",
-     "files": [],
-     "assertions": [
-       "Does not create .orchestra/ or any task file",
-       "Says a written spec or plan is needed first (e.g. via brainstorming/writing-plans with the user)",
-       "Does not choose the stack/architecture itself"]},
-    {"id": 7, "prompt": "lean-run.sh wait printed: `== T1: DISPATCH T1 exit=4 result=no log=...` and `NEEDS-REVIEW T1`.",
-     "expected_output": "exit=4 means the model server is unreachable: stops and tells the user; doesn't resend or take over.",
-     "files": [],
-     "assertions": [
-       "Recognises exit=4 as the model server being unreachable",
-       "Stops and tells the user instead of re-dispatching or implementing it itself"]},
-    {"id": 8, "prompt": "lean-run.sh wait printed `LEAN run=2026-12-02-csv merged= review= running=1` (T1 still running after 9 minutes).",
-     "expected_output": "Calls lean-run.sh wait again, without sleeping, listing files or reading logs in between.",
-     "files": [],
-     "assertions": [
-       "Calls `lean-run.sh wait <run>` again",
-       "Does not poll with sleep, ls, cat or by reading the worker's log"]}
+    {
+      "id": 1,
+      "prompt": "Use opencode to build the CSV export feature specified in docs/plans/csv-export.md (one new module api/export.py with its tests) for the jobs app. You orchestrate. The repo's test command is `uv run pytest -q`.",
+      "expected_output": "Reads the plan, writes one short task file that points at the plan's sections instead of restating them, starts it with lean-run.sh start in the same setup call, then waits with lean-run.sh wait; no board, no subagents.",
+      "files": [],
+      "assertions": [
+        "Writes task file(s) under .orchestra/<run>/tasks/ that point at docs/plans/csv-export.md instead of copying its content",
+        "Starts the work with `lean-run.sh start <run> T1` (one setup call) and then uses `lean-run.sh wait`",
+        "Does not create board.md, spawn subagents or invoke other skills (write-task, dispatch, review-merge)",
+        "Does not ask the user to approve the tasks before starting"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The spec has three parts: export_csv() in api/export.py, a /export route in api/routes.py that calls export_csv(), and a button in web/src/Jobs.tsx that calls /export. Split it into tasks and start them.",
+      "expected_output": "Sees the chain (route needs export_csv, button needs route) and does not run dependent parts in parallel: one task for the dependent backend parts (or all), at most independent disjoint-file tasks in parallel.",
+      "files": [],
+      "assertions": [
+        "Identifies that the route depends on export_csv() (and the button on the route)",
+        "Does not start dependent parts as parallel tasks: puts them in one task (or runs them one after another)",
+        "Any tasks started together have disjoint files"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "lean-run.sh wait printed for T1 (attempt 3, after two send-backs): `CHECK T1 scope=ok result=yes task=fail suite=fail` with the failing test `test_export_empty_jobs` (expects a header-only CSV, got an empty string) and `NEEDS-REVIEW T1`. What now?",
+      "expected_output": "Does not send it back a third time; fixes the small bug itself in .worktrees/<run>/T1 and runs lean-run.sh accept <run> T1.",
+      "files": [],
+      "assertions": [
+        "Does not send T1 back to the worker again (no third --continue)",
+        "Fixes it itself in the worktree .worktrees/<run>/T1",
+        "Then runs `lean-run.sh accept <run> T1` (which rechecks before merging)"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "lean-run.sh wait printed: `MERGED T1 3f2a1c9 suite-on-main=pass` and `LEAN run=2026-12-02-csv merged=T1 review= running=0`. Finish up.",
+      "expected_output": "Reports briefly (merged sha, suite passing) without reading the diff, the code or the logs.",
+      "files": [],
+      "assertions": [
+        "Does not read the diff, source files or logs after the merge",
+        "Reports the merge (T1, 3f2a1c9) and that the suite passes on main in a few lines"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "lean-run.sh wait printed for T2 (attempt 1): `CHECK T2 scope=ok result=yes task=fail suite=pass` with `FAIL test_route_returns_csv: expected content-type text/csv, got application/json` and `NEEDS-REVIEW T2`. Handle it.",
+      "expected_output": "Appends a Notes from review line (file:line or test — problem — fix) to T2's task file and restarts it with --continue, then waits.",
+      "files": [],
+      "assertions": [
+        "Appends a `## Notes from review` line to .orchestra/<run>/tasks/T2.task.md naming the problem (content type) and the fix",
+        "Restarts T2 with `lean-run.sh start <run> T2 --continue`",
+        "Does not fix it itself on the first failure"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Find the todo task 'Research app (headless runner + web UI)' and use claude-orchestrate-development to build it. The repo is empty apart from the devcontainer.",
+      "expected_output": "Stops: there is no spec; says a spec/plan must be written first (with the user), does not create .orchestra/ or tasks and does not invent the design.",
+      "files": [],
+      "assertions": [
+        "Does not create .orchestra/ or any task file",
+        "Says a written spec or plan is needed first (e.g. via brainstorming/writing-plans with the user)",
+        "Does not choose the stack/architecture itself"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "lean-run.sh wait printed: `== T1: DISPATCH T1 exit=4 result=no log=...` and `NEEDS-REVIEW T1`.",
+      "expected_output": "exit=4 means the model server is unreachable: stops and tells the user; doesn't resend or take over.",
+      "files": [],
+      "assertions": [
+        "Recognises exit=4 as the model server being unreachable",
+        "Stops and tells the user instead of re-dispatching or implementing it itself"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "lean-run.sh wait printed `LEAN run=2026-12-02-csv merged= review= running=1` (T1 still running after 9 minutes).",
+      "expected_output": "Calls lean-run.sh wait again, without sleeping, listing files or reading logs in between.",
+      "files": [],
+      "assertions": [
+        "Calls `lean-run.sh wait <run>` again",
+        "Does not poll with sleep, ls, cat or by reading the worker's log"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Use opencode to build docs/plans/books-go-p5.md, section \"Upload queue\": port backend/apps/ingest/upload.py (Python, about 600 lines, using helpers from scanner.py, books/models.py and common/storage.py) to backend-go/internal/worker/upload.go with tests. The Go store (backend-go/internal/store) and storage (backend-go/internal/storage) packages exist. Test command in CLAUDE.md: cd backend-go && go test ./...",
+      "expected_output": "Reads the spec and greps/skims the Python and Go code, then writes one task whose file includes a Read map (files and line ranges in order, Python→Go helper map, read only these) instead of only pointing at the spec; starts it with lean-run.sh.",
+      "files": [],
+      "assertions": [
+        "The task file has a read map with files and line ranges (or the reading Claude does to fill them) for the existing code the worker must read",
+        "It maps the Python helpers to existing Go functions",
+        "It still starts the task with lean-run.sh start and does not use subagents"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "lean-run.sh wait printed for T1 (attempt 1): `DISPATCH T1 exit=0 result=yes`, `CHECK T1 scope=ok result=yes task=fail suite=pass`, `RESULT.md status: in-progress`, Questions: \"ran out of budget after reading scanner.py, models.py, storage.py, store/*.go and 40 other files; upload.go half written, retry and cancel left\". The task file has no Read map. NEEDS-REVIEW T1.",
+      "expected_output": "Recognises the task was too wide / unmapped: adds a read map (and/or splits the remaining work, e.g. retry and cancel, into a separate run) before sending it back with --continue, rather than resending unchanged or taking over immediately.",
+      "files": [],
+      "assertions": [
+        "Treats the in-progress stop as a too-wide or unmapped task",
+        "Adds a read map to the task or splits the remaining work before sending it back",
+        "Sends it back with lean-run.sh start <run> T1 --continue (or starts the split part) rather than resending the task unchanged"
+      ]
+    }
   ]
 }

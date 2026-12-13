@@ -1,6 +1,6 @@
 ---
 name: claude-dispatch
-description: Sends one written task.md to the implementer (opencode or pi, on a local model) in its own git worktree, in the background, and collects its result. Use when an orchestration task is ready to run, or a reviewed task must go back to opencode with review notes.
+description: Sends one written task.md to the implementer (opencode, on a local model) in its own git worktree, in the background, and collects its result. Use when an orchestration task is ready to run, or a reviewed task must go back to opencode with review notes.
 ---
 
 # Dispatch to the implementer
@@ -8,11 +8,8 @@ description: Sends one written task.md to the implementer (opencode or pi, on a 
 Runs `scripts/dispatch.sh` (in this skill's base directory). Everything you need is on this
 page: don't open the script or `contract.md`.
 
-The implementer is opencode unless `.orchestra/config.json` sets `"implementer": "pi"`. Then pi
-runs with the same rules (system prompt), the `worker-develop` skill and `worker/pi-guard.ts`
-(blocks commits, branch changes, installs, network, containers, writes outside the worktree).
-Everything below applies to both; pi exits 0 even on model errors, so the script reads them from
-its log and reports 4 or 1 itself.
+The implementer is opencode. `"implementer": "pi"` is refused (exit 2): pi is a researcher
+runtime only since 0.11.0.
 
 With `exec_prefix` in `.orchestra/config.json` (host without the toolchain) the script re-runs
 itself through it (e.g. inside the devcontainer); run it on the host as usual. `log=` is a host path.
@@ -40,7 +37,7 @@ Does NOT: write the task (→ `claude-write-task`), judge or merge the result (�
    | exit=4 | **the model server (LLM endpoint) is unreachable** or refuses (bad token, unknown model) → pause all dispatching, check the server / ops status, tell the user; don't retry in a loop |
    | exit=124 | timeout → read the log tail; split the task or take it over |
    | exit=125 | stalled and already retried → check the model server before one more try; else pause and tell the user |
-   | other | the implementer's own error (pi: 1 = a model error in its log, e.g. context too long) → `tail -50 <log>`; fix setup, split the task or take over |
+   | other | the implementer's own error → `tail -50 <log>`; fix setup, split the task or take over |
    Log the outcome in `board.md`.
 
 ## Red flags

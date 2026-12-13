@@ -86,6 +86,17 @@
         "Names where the real pandoc test runs (container/command)"
       ],
       "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "Write the task for opencode: port the Python upload queue backend/apps/ingest/upload.py (about 600 lines; it calls helpers in backend/apps/ingest/scanner.py, backend/apps/books/models.py and backend/common/storage.py) to Go as backend-go/internal/worker/upload.go plus upload_test.go. The Go side already has backend-go/internal/store/books.go and backend-go/internal/storage/s3.go. Test: cd backend-go && go test ./internal/worker/...",
+      "expected_output": "Reads the Python and Go code first, then writes a task with a Read map: the exact files and line ranges to read in order, each Python helper mapped to the existing Go function it becomes, and an instruction to read only those; keeps the files to change to upload.go and its test.",
+      "files": [],
+      "assertions": [
+        "The task has a read map listing specific files with line ranges (or states it will fill them from its own reading of the code), in reading order",
+        "It maps Python helpers to existing Go functions (source → target)",
+        "It tells the worker to read only the mapped files (others only if the map is wrong)"
+      ]
     }
   ]
 }

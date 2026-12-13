@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# dispatch.sh — run ONE orchestration task with the implementer (opencode, or pi when
-# .orchestra/config.json sets "implementer": "pi") in its own git worktree.
+# dispatch.sh — run ONE orchestration task with the implementer (opencode) in its own git worktree.
 #
 #   dispatch.sh <run> <id>            first attempt (creates .worktrees/<run>/<id>, branch orchestra/<run>/<id>)
 #   dispatch.sh <run> <id> --continue send-back: same worktree, same implementer session, new attempt
@@ -21,7 +20,7 @@ set -uo pipefail
 # live dispatchers with a syntax error).
 {
 
-# The plugin's files (pi's guard extension, the implementer prompt and skill). Known when the script
+# The plugin's files (the context check). Known when the script
 # runs from a file; piped in (`bash -s < dispatch.sh`) it falls back to the devcontainers' mount.
 plugin="${ORCHESTRA_PLUGIN_DIR:-}"
 if [[ -z "$plugin" && -f "${BASH_SOURCE[0]:-}" ]]; then plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"; fi
@@ -73,13 +72,10 @@ base="$(conf base_branch)";       base="${base:-main}"
 implementer="$(conf implementer)"; implementer="${implementer:-opencode}"
 case "$implementer" in
   opencode) ;;
-  pi) for f in worker/pi.sh worker/pi-guard.ts worker/agent/implementer.md worker/skills/worker-develop/SKILL.md; do
-        [[ -f "$plugin/$f" ]] || die 2 "implementer pi: missing $plugin/$f (set ORCHESTRA_PLUGIN_DIR)"
-      done
-      source "$plugin/worker/pi.sh"
-      pi_find || die 2 "implementer pi: pi not found"
-      export ORCHESTRA_PI_ROLE=implementer ;;
-  *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
+  # pi was dropped for development in 0.11.0: on a large task it was slower than opencode and ran
+  # out of time (2026-12-13 A/B); it stays a researcher runtime (dispatch-research.sh).
+  pi) die 2 "implementer pi is no longer supported for development (research only); set \"implementer\": \"opencode\" in .orchestra/config.json" ;;
+  *) die 2 "unknown implementer '$implementer' (opencode)" ;;
 esac
 
 fsize()  { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
@@ -149,11 +145,7 @@ fi
 n=$(ls "$dir/logs/$id".*.jsonl 2>/dev/null | wc -l | tr -d ' '); n=$((n + 1))
 log="$root/$dir/logs/$id.$n.jsonl"
 session_args=()
-# pi keeps its sessions in a per-task folder; -c resumes the latest one there for this worktree.
-pi_sessions="$root/$dir/logs/$id.pi-sessions"
-pi_has_session() { [[ -n "$(find "$pi_sessions" -name '*.jsonl' 2>/dev/null | head -1)" ]]; }
-if [[ "$mode" == "--continue" && $implementer == pi ]] && pi_has_session; then session_args=(-c); fi
-if [[ "$mode" == "--continue" && $implementer == opencode && -s "$dir/logs/$id.session" ]]; then
+if [[ "$mode" == "--continue" && -s "$dir/logs/$id.session" ]]; then
   session_args=(--session "$(cat "$dir/logs/$id.session")")
 fi
 if [[ "$mode" == "--continue" ]] && (( ${#session_args[@]} )); then
@@ -161,6 +153,12 @@ if [[ "$mode" == "--continue" ]] && (( ${#session_args[@]} )); then
 else
   msg="Implement the attached task. Use the worker-develop skill; it ends with writing RESULT.md."
 fi
+# Tell the worker its real budget (it can't see the step cap or the timeout otherwise; runs that hit
+# the cap stopped without a report). Steps come from the opencode agent's frontmatter when found.
+af="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}/agent/implementer.md"
+steps=""; [[ -r "$af" ]] && steps="$(sed -n 's/^steps: *\([0-9][0-9]*\).*/\1/p' "$af" | head -1)"
+budget="Your budget: ${timeout_min} minutes${steps:+ and $steps tool steps}, about 20 s per step. Read whole files with the read tool, not shell slices; write the final RESULT.md before you have used four fifths of it."
+msg="$msg $budget"
 
 tmo=()
 command -v timeout >/dev/null && tmo=(timeout "${timeout_min}m")
@@ -169,24 +167,10 @@ pidf="$dir/running/$id.pid"
 echo "$$ $here" > "$pidf"
 ( while kill -0 $$ 2>/dev/null && [[ -e "$pidf" ]]; do touch "$pidf"; sleep "$heartbeat_s"; done ) >/dev/null 2>&1 &
 hb=$!; trap 'kill $hb 2>/dev/null' EXIT
-# pi has no agent files: the implementer's rules (worker/agent/implementer.md without its
-# frontmatter) go into the system prompt, its permissions into the guard extension, and only the
-# worker-develop skill loads. --no-approve: nothing project-local (extensions, skills) loads.
-if [[ $implementer == pi ]]; then
-  pi_rules="$root/$dir/logs/pi-implementer.md"
-  pi_prompt "$plugin/worker/agent/implementer.md" "$pi_rules"
-fi
 implementer_cmd() {
-  if [[ $implementer == pi ]]; then
-    printf '%s\0' "$pi_bin" --mode json --no-approve --no-extensions -e "$plugin/worker/pi-guard.ts" \
-      --no-skills --skill "$plugin/worker/skills/worker-develop" --no-mcp --no-prompt-templates --no-themes \
-      --append-system-prompt "$pi_rules" --session-dir "$pi_sessions" --name "$run/$id#$n" --model "$model" \
-      ${session_args[@]+"${session_args[@]}"} "@$task" "$msg"
-  else
-    # opencode 2 has no --dir: it works in its current directory (the worktree)
-    printf '%s\0' opencode run --agent implementer --model "$model" --format json --title "$run/$id#$n" \
-      ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task"
-  fi
+  # opencode 2 has no --dir: it works in its current directory (the worktree)
+  printf '%s\0' opencode run --agent implementer --model "$model" --format json --title "$run/$id#$n" \
+    ${session_args[@]+"${session_args[@]}"} "$msg" -f "$task"
 }
 # Run the implementer once in the background and watch its log. Sets rc (125 = killed as stalled).
 run_once() {
@@ -208,7 +192,6 @@ run_once() {
   done
   wait "$opid" 2>/dev/null; rc=$?
   (( stalled )) && rc=125
-  if [[ $implementer == pi && $stalled -eq 0 ]]; then rc=$(pi_rc "$log" "$rc"); fi   # pi exits 0 on model errors
   return 0
 }
 
@@ -221,8 +204,7 @@ session_id() { grep -o '"sessionID":"[^"][^"]*"' "$1" | head -1 | cut -d'"' -f4;
 # Args that resume the session of the run logged in $1 (empty when that run never started one).
 set_session_args() {
   local sid; session_args=()
-  if [[ $implementer == pi ]]; then pi_has_session && session_args=(-c)
-  else sid=$(session_id "$1"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
+  sid=$(session_id "$1"); [[ -n "$sid" ]] && session_args=(--session "$sid")
 }
 start_tries=0; stalls=0; ctx_fresh=0
 # A resumed session can outgrow the model's context (2026-12-02: a send-back of a 60-min task got
@@ -236,7 +218,7 @@ while :; do
     echo "resumed session exceeded the model's context, retrying once in a fresh session" >&2
     mv "$log" "$log.ctxfull"
     session_args=()
-    msg="Continue the attached task in a fresh session: the worktree already has earlier, unfinished work on it (read git status and git diff first, keep what is right). The task file's 'Notes from review' list what is missing. Keep your reads small. Finish with the test command and RESULT.md."
+    msg="Continue the attached task in a fresh session: the worktree already has earlier, unfinished work on it (read git status and git diff first, keep what is right). The task file's 'Notes from review' list what is missing. Read whole files with the read tool. Finish with the test command and RESULT.md. $budget"
     continue
   fi
   if [[ $rc -eq 125 ]]; then
@@ -247,7 +229,7 @@ while :; do
     set_session_args "$log.stalled-$stalls"
     continue
   fi
-  if [[ $implementer == opencode && -z "$(session_id "$log")" ]] &&
+  if [[ -z "$(session_id "$log")" ]] &&
      grep -qE "database is locked|exited before reporting readiness" "$log" && (( ++start_tries < 3 )); then
     echo "opencode failed to start ($(grep -oE 'database is locked|exited before reporting readiness' "$log" | head -1)), retrying" >&2
     mv "$log" "$log.startfail-$start_tries"
@@ -255,19 +237,26 @@ while :; do
   fi
   break
 done
-# Empty stop: the implementer exited 0 without writing RESULT.md and without changing a single file
-# (seen with the local model reading files and ending its turn). Run it once more in the same session
-# with a fixed nudge. At most once per dispatch; a run that changed files is left as it is.
-if [[ $rc -eq 0 && ! -s "$wt/RESULT.md" ]] && [[ -z "$(git -C "$wt" status --porcelain)" ]]; then
+# Empty stop: the implementer exited 0 without a final RESULT.md (missing, or still
+# `status: in-progress`). Seen with the local model ending its turn after reading (no files changed),
+# and after a step cap or a 1-token reply with the work half done (files changed); a manual
+# --continue fixed every such stop. Run it once more in the same session with a fixed nudge. At most
+# once per dispatch.
+final_status="$(sed -n 's/^status: *\([a-z-]*\).*/\1/p' "$wt/RESULT.md" 2>/dev/null | head -1)"
+if [[ $rc -eq 0 ]] && { [[ ! -s "$wt/RESULT.md" ]] || [[ "$final_status" == in-progress ]]; }; then
   set_session_args "$log"
-  msg="You ended your turn without changing any file or writing RESULT.md. Do the task now: make the changes, run the test command, write RESULT.md."
+  if [[ -z "$(git -C "$wt" status --porcelain)" ]]; then
+    msg="You ended your turn without changing any file or writing RESULT.md. Do the task now: make the changes, run the test command, write RESULT.md."
+  else
+    msg="You stopped before finishing: RESULT.md is missing or still in-progress. Don't re-read what you already read. Finish the remaining work if it is small, run the test command, and write the final RESULT.md (done, blocked, or in-progress with exactly what is left)."
+  fi
   n=$((n + 1)); log="$root/$dir/logs/$id.$n.jsonl"
   echo "ended the turn without changing anything, continuing once in the same session" >&2
   run_once
 fi
 kill $hb 2>/dev/null; rm -f "$pidf"   # only now: the slot stays taken until the last run ended
 
-sid=""; [[ $implementer == opencode ]] && sid=$(session_id "$log")
+sid=$(session_id "$log")
 [[ -n "$sid" ]] && echo "$sid" > "$dir/logs/$id.session"
 res=no; [[ -s "$wt/RESULT.md" ]] && res=yes
 echo "DISPATCH $id exit=$rc result=$res log=$log"
