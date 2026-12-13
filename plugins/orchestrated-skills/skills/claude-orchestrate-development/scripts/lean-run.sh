@@ -69,6 +69,25 @@ merge_one() {
   [[ "$suite" == pass || "$suite" == skip ]]
 }
 
+where="$(uname -n)/$(readlink /proc/self/ns/pid 2>/dev/null)"   # as dispatch.sh writes its pid files
+pid_alive() {   # $1 pid file "<pid> <where>": alive, or written elsewhere (can't tell: assume alive)
+  local pid w; read -r pid w < "$1" 2>/dev/null || return 1
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  [[ -z "$w" || "$w" == "$where" ]] || return 0
+  kill -0 "$pid" 2>/dev/null
+}
+finished() {    # lean.done, or the runner is gone without writing it and no dispatch of the run is alive
+  [[ -f "$dir/lean.done" ]] && return 0
+  [[ -f "$dir/lean.pid" ]] || return 1                 # not started yet (or a runner from before 0.11.1)
+  pid_alive "$dir/lean.pid" && return 1
+  local id
+  for id in $(cat "$dir/lean.ids"); do
+    [[ -f "$dir/running/$id.pid" ]] && pid_alive "$dir/running/$id.pid" && return 1
+  done
+  echo "runner ended without writing lean.done; no dispatch alive, collecting"
+  touch "$dir/lean.done"
+}
+
 case "$cmd" in
   start)
     cont=""; ids=()
@@ -81,10 +100,15 @@ case "$cmd" in
         sed -i.bak "s/^attempt: *[0-9]*/attempt: $(( ${n:-1} + 1 ))/" "$f" && rm -f "$f.bak"
       done
     fi
-    printf '%s\n' "${ids[@]}" > "$dir/lean.ids"; rm -f "$dir/lean.done"
+    printf '%s\n' "${ids[@]}" > "$dir/lean.ids"; rm -f "$dir/lean.done" "$dir/lean.pid"
     # detached: the dispatches outlive this call; `wait` collects them. At most $conc at once.
-    nohup bash -c '
+    # setsid: its own session, so killing the caller's process group (the agent's shell ending its
+    # command) can't take it down (2026-12-07: the runner died, lean.done was never written and
+    # `wait` said running=1 forever). lean.pid lets `wait` notice if it dies anyway.
+    sess=(); command -v setsid >/dev/null && sess=(setsid)
+    nohup ${sess[@]+"${sess[@]}"} bash -c '
       run=$1 D=$2 dir=$3 conc=$4 cont=$5; shift 5
+      echo "$$ $(uname -n)/$(readlink /proc/self/ns/pid 2>/dev/null)" > "$dir/lean.pid"
       for id in "$@"; do
         while (( $(jobs -rp | wc -l) >= conc )); do sleep 5; done
         bash "$D" "$run" "$id" $cont > "$dir/logs/$id.dispatch.out" 2>&1 &
@@ -94,9 +118,9 @@ case "$cmd" in
     echo "STARTED $run ${ids[*]} (lean-run.sh wait $run)"
     ;;
   wait)
-    limit="${WAIT_S:-540}"; t=0
-    while [[ ! -f "$dir/lean.done" ]] && (( t < limit )); do sleep 10; t=$((t + 10)); done
-    if [[ ! -f "$dir/lean.done" ]]; then
+    limit="${WAIT_S:-540}" poll="${LEAN_POLL_S:-10}"; t=0
+    until finished || (( t >= limit )); do sleep "$poll"; t=$((t + poll)); done
+    if ! finished; then
       for id in $(cat "$dir/lean.ids"); do echo "$id: $(tail -1 "$dir/logs/$id.dispatch.out" 2>/dev/null | cut -c1-80)"; done
       echo "LEAN run=$run merged= review= running=1"; exit 0
     fi
@@ -104,7 +128,7 @@ case "$cmd" in
     for id in $(cat "$dir/lean.ids"); do
       if finish_one "$id"; then merged+=("$id"); else review+=("$id"); fi
     done
-    rm -f "$dir/lean.done"
+    rm -f "$dir/lean.done" "$dir/lean.pid"
     echo "LEAN run=$run merged=$(IFS=,; echo "${merged[*]:-}") review=$(IFS=,; echo "${review[*]:-}") running=0"
     ;;
   accept)
