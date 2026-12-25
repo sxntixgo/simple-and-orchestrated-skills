@@ -36,6 +36,9 @@ case "$STUB" in
   progress) echo "$step"
            if [[ $n == 1 ]]; then echo '{"type":"text","sessionID":"ses_1","part":{"text":"I will now check the release notes."}}'
            else echo '{"type":"text","sessionID":"ses_1","part":{"text":"## Answer\nC [1]"}}'; fi ;;
+  outoftime) echo "$step"   # killed by the task timeout while still reading, then asked for what it has
+           if [[ $n == 1 ]]; then echo '{"type":"text","sessionID":"ses_1","part":{"text":"Reading page 4"}}'; exit 124
+           else echo '{"type":"text","sessionID":"ses_1","part":{"text":"## Answer\nD [1]"}}'; fi ;;
   progress-always) echo "$step"; echo '{"type":"text","sessionID":"ses_1","part":{"text":"Still checking."}}' ;;
 esac
 EOF
@@ -111,6 +114,9 @@ rm -f "$F"; STUB=progress run "progress note -> nudged once, findings" 0 yes
   grep -q "was not the findings" "$tmp/args" && ok "nudge resumes the session" || no "nudge" "calls $(cat "$tmp/calls"), $(cat $F 2>/dev/null)"
 rm -f "$F"; STUB=progress-always run "still no findings after the nudge -> findings=no" 0 no
 [[ "$(cat "$tmp/calls")" == 2 && ! -e $F ]] && ok "nudged only once, no findings file" || no "nudge once" "calls $(cat "$tmp/calls")"
+rm -f "$F"; STUB=outoftime run "out of time -> partial findings saved" 0 yes
+[[ "$(cat "$tmp/calls")" == 2 && "$(cat $F)" == $'## Answer\nD [1]' ]] && grep -qx ses_1 "$tmp/args" &&
+  ok "salvage resumes the session" || no "salvage" "calls $(cat "$tmp/calls"), $(cat $F 2>/dev/null)"
 [[ ! -e runs/.running/r1.T1.pid ]] && ok "slot released after the nudge" || no "slot" "pid file left"
 
 # implementer pi: stub pi records its args, then plays $STUB (answer | error). Findings = the text of

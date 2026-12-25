@@ -3,7 +3,7 @@
 # spends a few short turns per run.
 #
 #   run-research.sh start <run> [id...]   dispatch runs/<run>/tasks/*.md (or these ids), detached,
-#                                         at most `concurrency` (runs/config.json, default 3) at once
+#                                         at most `concurrency` (runs/config.json, default 2) at once
 #   run-research.sh wait  <run>           block up to WAIT_S (default 540 s); when all are done print the
 #                                         DISPATCH lines, the draft report (or, if drafting failed, every
 #                                         findings file) and the run's lines from runs/injections.log
@@ -23,7 +23,7 @@ cmd="${1:-}"; run="${2:-}"; shift 2 2>/dev/null || true
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; cd "$root" || exit 2
 R="runs/$run"; [[ -d "$R/tasks" ]] || { echo "no $R/tasks" >&2; exit 2; }
 mkdir -p "$R/logs" "$R/findings"
-conc="$(jq -r '.concurrency // 3' runs/config.json 2>/dev/null || echo 3)"
+conc="$(jq -r '.concurrency // 2' runs/config.json 2>/dev/null || echo 2)"
 
 case "$cmd" in
   start)

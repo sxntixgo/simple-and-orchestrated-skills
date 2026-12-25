@@ -32,8 +32,8 @@ mkdir -p "$dir/logs" "$dir/findings"
 cfg="runs/config.json"
 conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/null; }
 model="$(conf model)";                 model="${model:-atlas/qwen3.8-flash-next}"
-concurrency="$(conf concurrency)";     concurrency="${concurrency:-3}"
-timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-25}"
+concurrency="$(conf concurrency)";     concurrency="${concurrency:-2}"
+timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-90}"
 # RA_RESEARCH_IMPLEMENTER (set by an app for all its users, e.g. research-app's admin setting) wins over the config.
 implementer="${RA_RESEARCH_IMPLEMENTER:-$(conf implementer)}"; implementer="${implementer:-opencode}"
 case "$implementer" in
@@ -172,8 +172,11 @@ is_findings() { grep -qE '^## (Answer|Claims)' <<<"$1"; }
 
 run_researcher
 out=$(final_reply)
-# A progress note instead of findings (2026-11-29 T5: "I'll now check…"): nudge once, same session.
-if [[ $rc -eq 0 ]] && ! is_findings "$out"; then
+# A progress note instead of findings (2026-11-29 T5: "I'll now check…"), or out of time (exit 124: 9 of 31
+# sub-questions were lost that way until 2026-12-25, with everything they had read): ask once, same
+# session, for the findings so far.
+if [[ $rc -eq 0 || $rc -eq 124 ]] && ! is_findings "$out"; then
+  [[ $rc -eq 124 ]] && tmo=(timeout "$(conf salvage_timeout_min | grep -E '^[0-9]+$' || echo 20)m")
   session_args=()
   if [[ $implementer == pi ]]; then pi_has_session && session_args=(-c)
   else sid=$(session_id "$log"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
