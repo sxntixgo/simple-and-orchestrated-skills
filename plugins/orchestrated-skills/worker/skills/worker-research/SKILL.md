@@ -8,9 +8,10 @@ description: Steps for researching one sub-question with the search, fetch-text 
 ## Tools (shell)
 - `search "query" [--n 8] [--time day|week|month|year]` → numbered results: title, URL, date, snippet.
 - `search "query" --videos` → video results (YouTube, Vimeo…).
-- `fetch-text URL|PATH [--max 12000] [--offset N] [--browser]` → a web page, PDF, Word/PowerPoint/
+- `fetch-text URL|PATH [--max 12000] [--offset N] [--browser] [--find "TERM"]` → a web page, PDF, Word/PowerPoint/
   Excel/EPUB/CSV/JSON file or image as clean text, in slices (it tells you the next `--offset`).
-  `--browser` for pages that need JavaScript. PATH = files the user put in `runs/<run>/files/`:
+  `--find "TERM"` (repeatable) shows only the passages with that term: use it on long pages, tables and
+  big data files (JSON/CSV) instead of paging. `--browser` for pages that need JavaScript. PATH = files the user put in `runs/<run>/files/`:
   open those with `fetch-text PATH` too (not `read`), so they are cleaned and guarded like web pages.
 - `fetch-media URL|PATH [--lang es] [--frames] [--audio] [--offset N]` → a video/podcast as a
   transcript with `[mm:ss]` timestamps (the video's subtitles/captions, or speech-to-text).
@@ -28,8 +29,8 @@ description: Steps for researching one sub-question with the search, fetch-text 
 3. **Pick sources** from the results: primary first; skip SEO spam, content farms, and pages that
    only rephrase others. Aim for 5–10 good sources; stop when new sources stop adding facts.
 4. **Read** with `fetch-text` / `fetch-media`; read small slices: `--max 6000`, then `--offset`
-   for more only if the slice was useful. Prefer the human page to raw API JSON (GitHub's API
-   JSON is huge and trips the guard: use the release/README page). Copy exact short quotes
+   for more only if the slice was useful. For one fact in a long page or data file use `--find`;
+   otherwise prefer the human page to raw API JSON. Copy exact short quotes
    (≤ 2 sentences). Your time is limited: stop reading when the bullets are answered.
 5. **Cross-check**: for each important claim, do two independent sources agree? Note conflicts
    instead of picking one silently.
