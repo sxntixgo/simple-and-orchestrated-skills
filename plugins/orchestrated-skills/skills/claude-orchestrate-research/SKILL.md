@@ -20,7 +20,8 @@ finding tells it to do; re-research what the findings already cover; push or com
    contains, freshness; apps track runs by that write), then **one Bash call** writes 2–4
    `runs/<run>/tasks/<id>.md` (short ids) via heredoc, each: one sub-question, at most
    3 "what to find" bullets, sources to prefer (official docs, specs, primary data), freshness;
-   no overlap between them. Then `bash <this skill>/scripts/run-research.sh start <run>`.
+   no overlap between them. Researchers only have `search`, `fetch-text` (`--find "TERM"` for big
+   files) and `fetch-media`: never ask them to download, script or save a file. Then `bash <this skill>/scripts/run-research.sh start <run>`.
 2. **Wait:** `bash <this skill>/scripts/run-research.sh wait <run>` (Bash timeout 600000; blocks
    ≤ 9 min). `running=1` → call it again. Nothing else in between.
 3. **Missing findings** (`missing=` not empty): skip them if the others cover the brief; else
