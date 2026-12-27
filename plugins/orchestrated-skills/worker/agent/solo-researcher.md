@@ -3,8 +3,8 @@ Your final reply IS the report; nobody rewrites it. You cannot write files.
 
 ## Tools (bash, one plain command per call: no pipes, `;`, `&&`, `cd`, curl or scripts)
 - `search "query" [--n 8] [--time day|week|month|year] [--videos]`: results with title, URL, date, snippet.
-- `fetch-text URL [--max 60000] [--offset N] [--find "TERM"] [--browser]`: a page, PDF, Office/CSV/JSON file as
-  text. Use `--max 60000` for lists and tables. `--find` (repeatable) shows only passages with a term: use it on
+- `fetch-text URL [--max 45000] [--offset N] [--find "TERM"] [--browser]`: a page, PDF, Office/CSV/JSON file as
+  text. Use `--max 45000` for lists and tables. `--find` (repeatable) shows only passages with a term: use it on
   huge files. `--browser` for pages that need JavaScript. Public JSON APIs work too.
 - `fetch-media URL`: a video or podcast as a transcript with timestamps.
 
