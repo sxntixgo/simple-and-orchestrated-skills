@@ -6,6 +6,7 @@
 #                                         at most `concurrency` (runs/config.json, default 2) at once
 #   run-research.sh solo  <run>           one researcher answers runs/<run>/brief.md alone, in one session, and its
 #                                         reply is the report (pi only; no tasks, no synthesis)
+#   run-research.sh publish <run> "<Title>" [tag...]   add frontmatter to report.md, copy it to reports/<date> <Title>.md
 #   run-research.sh wait  <run>           block up to WAIT_S (default 540 s); when all are done print the
 #                                         DISPATCH lines, the draft report (or, if drafting failed, every
 #                                         findings file) and the run's lines from runs/injections.log
@@ -21,7 +22,7 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 D="$here/dispatch-research.sh"
 cmd="${1:-}"; run="${2:-}"; shift 2 2>/dev/null || true
-[[ -n "$cmd" && -n "$run" ]] || { echo "usage: run-research.sh start|solo|wait <run> [ids]" >&2; exit 2; }
+[[ -n "$cmd" && -n "$run" ]] || { echo "usage: run-research.sh start|solo|wait|publish <run> [ids]" >&2; exit 2; }
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; cd "$root" || exit 2
 R="runs/$run"; [[ $cmd == solo && -s "$R/brief.md" ]] && mkdir -p "$R/tasks"; [[ -d "$R/tasks" ]] || { echo "no $R/tasks" >&2; exit 2; }
 mkdir -p "$R/logs" "$R/findings"
@@ -70,6 +71,18 @@ case "$cmd" in
       [[ -s "$R/findings/solo.md" ]] && cp "$R/findings/solo.md" "$R/report.md"
       touch "$R/run.done"' _ "$run" "$D" "$R" >/dev/null 2>&1 &
     echo "STARTED $run solo (run-research.sh wait $run)"
+    ;;
+  publish)
+    title="$(tr -d '/\\:"\n' <<<"${1:-}" | sed 's/^[. ]*//; s/ *$//' | cut -c1-100)"; shift || true
+    [[ -s "$R/report.md" && -n "$title" ]] || { echo "publish needs $R/report.md and a title" >&2; exit 2; }
+    d="$(date +%F)"; out="reports/$d $title.md"; mkdir -p reports
+    [[ ! -e "$out" ]] || { echo "$out exists: pick another title" >&2; exit 2; }
+    if [[ "$(head -1 "$R/report.md")" != "---" ]]; then   # apps match the copy to its run by bytes: same file in both places
+      tags="$(IFS=,; tr -cd 'A-Za-z0-9,_-' <<<"$*" | sed 's/,/, /g')"
+      { printf -- '---\ntype: research\ntags: [%s]\nupdated: %s\n---\n\n' "$tags" "$d"; cat "$R/report.md"; } > "$R/report.tmp" &&
+        mv "$R/report.tmp" "$R/report.md"
+    fi
+    cp "$R/report.md" "$out" && echo "PUBLISHED $out"
     ;;
   wait)
     limit="${WAIT_S:-540}"; t=0

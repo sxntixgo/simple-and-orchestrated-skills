@@ -6,7 +6,7 @@
 #   dispatch-research.sh <run> <id> --continue   re-dispatch with review notes (same session)
 #
 # The id "solo" (pi only): one researcher answers the whole brief and its reply is the report itself. It gets
-# `solo_timeout_min` (100), `solo_context` tokens (160000) and worker/agent/solo-researcher.md as its rules.
+# `solo_timeout_min` (100), `solo_context` tokens (160000) and solo-researcher.md (next to this script) as its rules.
 #
 # Run inside the research workspace (repo root or below), in the background.
 # Reads runs/<run>/tasks/<id>.md; writes the researcher's final answer to runs/<run>/findings/<id>.md.
@@ -50,7 +50,7 @@ case "$implementer" in
       export ORCHESTRA_PI_ROLE=researcher ;;
   *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
 esac
-(( ! solo )) || [[ $implementer == pi && -f "$plugin/worker/agent/solo-researcher.md" ]] || die 2 "solo needs implementer pi"
+(( ! solo )) || [[ $implementer == pi && -f "$plugin/skills/claude-orchestrate-research/scripts/solo-researcher.md" ]] || die 2 "solo needs implementer pi"
 
 # Slots: pid file "<pid> <where>", touched every heartbeat_s. Same place → kill -0 decides; from
 # another container or the host a pid can't be checked → alive while touched in the last
@@ -147,7 +147,7 @@ if [[ $implementer == pi ]]; then
     # One researcher at a time, so it may use more than its share of the server's context (LM Studio's slots
     # draw on one pool: measured 2026-12-27, single requests of 139k tokens with 3 slots on 262k). A private copy
     # of pi's settings, because the window is set there; it can hold a key, so it is deleted at the end.
-    pi_rules="$root/$dir/logs/pi-solo.md"; cp "$plugin/worker/agent/solo-researcher.md" "$pi_rules"; pi_skill=()
+    pi_rules="$root/$dir/logs/pi-solo.md"; cp "$plugin/skills/claude-orchestrate-research/scripts/solo-researcher.md" "$pi_rules"; pi_skill=()
     pi_dir="$(umask 077; mktemp -d)"; ctx="$(conf solo_context)"
     cp -R "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/." "$pi_dir/" 2>/dev/null
     jq --arg p "${model%%/*}" --arg m "${model#*/}" --argjson c "${ctx:-160000}" \

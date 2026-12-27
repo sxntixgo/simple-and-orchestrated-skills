@@ -161,7 +161,7 @@ mkdir -p "$tmp/piagent"; echo '{"providers":{"atlas":{"models":[{"id":"qwen3.8-f
 export PI_CODING_AGENT_DIR="$tmp/piagent"; cp runs/r1/tasks/T1.md runs/r1/tasks/solo.md; S=runs/r1/findings/solo.md
 F_was="$F"; F="$S"; rm -f "$tmp/calls"
 STUB=solo run "solo -> report saved" 0 yes r1 solo
-grep -qF "solo-researcher" runs/r1/logs/pi-solo.md 2>/dev/null || grep -q "Your final reply IS the report" runs/r1/logs/pi-solo.md && ! grep -qF worker-research "$tmp/piargs" &&
+grep -q "Your final reply IS the report" runs/r1/logs/pi-solo.md && ! grep -qF worker-research "$tmp/piargs" &&
   ok "solo gets its own rules" || no "solo rules" "wrong system prompt"
 [[ "$(cat "$tmp/ctx")" == 160000 && "$(jq '.providers.atlas.models[0].contextWindow' "$tmp/piagent/models.json")" == 80000 && ! -e "$(cat "$tmp/pidir")" ]] &&
   ok "solo window raised in a private copy, copy deleted" || no "solo window" "ctx $(cat "$tmp/ctx"), dir $(cat "$tmp/pidir")"
@@ -171,6 +171,10 @@ rm -f "$S" "$tmp/calls"; STUB=solo-late run "solo out of time -> report from wha
 RR="$(dirname "$DS")/run-research.sh"; mkdir -p runs/r2; echo "Q?" > runs/r2/brief.md; rm -f "$tmp/calls"
 STUB=solo bash "$RR" solo r2 >/dev/null; out=$(WAIT_S=30 bash "$RR" wait r2 | tail -1)
 [[ -s runs/r2/report.md && "$out" == *"findings=solo missing= draft=yes running=0" ]] && ok "run-research solo -> report.md" || no "run solo" "$out"
+out=$(bash "$RR" publish r2 'A/B: "x" title' health news); P="reports/$(date +%F) AB x title.md"
+[[ "$out" == "PUBLISHED $P" ]] && cmp -s "$P" runs/r2/report.md && grep -qx 'tags: \[health, news\]' "$P" && grep -q '^# Report' "$P" &&
+  ok "publish -> frontmatter, same bytes in reports/" || no "publish" "$out"
+bash "$RR" publish r2 'AB x title' >/dev/null 2>&1; [[ $? == 2 ]] && ok "publish never overwrites" || no "publish twice" "accepted"
 bash "$RR" solo r2 >/dev/null 2>&1; [[ $? == 2 ]] && ok "solo refuses a used run" || no "solo reuse" "accepted"
 F="$F_was"; unset PI_CODING_AGENT_DIR
 echo '{"implementer":"claude"}' > runs/config.json
