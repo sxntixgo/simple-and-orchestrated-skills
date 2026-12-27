@@ -4,6 +4,8 @@
 #
 #   run-research.sh start <run> [id...]   dispatch runs/<run>/tasks/*.md (or these ids), detached,
 #                                         at most `concurrency` (runs/config.json, default 2) at once
+#   run-research.sh solo  <run>           one researcher answers runs/<run>/brief.md alone, in one session, and its
+#                                         reply is the report (pi only; no tasks, no synthesis)
 #   run-research.sh wait  <run>           block up to WAIT_S (default 540 s); when all are done print the
 #                                         DISPATCH lines, the draft report (or, if drafting failed, every
 #                                         findings file) and the run's lines from runs/injections.log
@@ -19,9 +21,9 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 D="$here/dispatch-research.sh"
 cmd="${1:-}"; run="${2:-}"; shift 2 2>/dev/null || true
-[[ -n "$cmd" && -n "$run" ]] || { echo "usage: run-research.sh start|wait <run> [ids]" >&2; exit 2; }
+[[ -n "$cmd" && -n "$run" ]] || { echo "usage: run-research.sh start|solo|wait <run> [ids]" >&2; exit 2; }
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; cd "$root" || exit 2
-R="runs/$run"; [[ -d "$R/tasks" ]] || { echo "no $R/tasks" >&2; exit 2; }
+R="runs/$run"; [[ $cmd == solo && -s "$R/brief.md" ]] && mkdir -p "$R/tasks"; [[ -d "$R/tasks" ]] || { echo "no $R/tasks" >&2; exit 2; }
 mkdir -p "$R/logs" "$R/findings"
 conc="$(jq -r '.concurrency // 2' runs/config.json 2>/dev/null || echo 2)"
 
@@ -55,6 +57,19 @@ case "$cmd" in
       fi
       touch "$R/run.done"' _ "$run" "$D" "$R" "$conc" "${ids[@]}" >/dev/null 2>&1 &
     echo "STARTED $run ${ids[*]} (run-research.sh wait $run)"
+    ;;
+  solo)
+    [[ -s "$R/brief.md" ]] || { echo "no $R/brief.md" >&2; exit 2; }
+    [[ ! -e "$R/run.ids" ]] || { echo "run $run already exists: pick another name and write brief.md there" >&2; exit 2; }
+    cp "$R/brief.md" "$R/tasks/solo.md"; echo solo > "$R/run.ids"
+    nohup bash -c '
+      run=$1 D=$2 R=$3; bash "$D" "$run" solo > "$R/dispatch-solo.out" 2>&1; rc=$?
+      # Once more only when it failed early (server hiccup); after a timeout its salvage has already run.
+      grep -q "findings=yes" <(tail -1 "$R/dispatch-solo.out") || [[ $rc == 124 ]] ||
+        bash "$D" "$run" solo --continue >> "$R/dispatch-solo.out" 2>&1
+      [[ -s "$R/findings/solo.md" ]] && cp "$R/findings/solo.md" "$R/report.md"
+      touch "$R/run.done"' _ "$run" "$D" "$R" >/dev/null 2>&1 &
+    echo "STARTED $run solo (run-research.sh wait $run)"
     ;;
   wait)
     limit="${WAIT_S:-540}"; t=0

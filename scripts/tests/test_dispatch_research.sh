@@ -52,7 +52,7 @@ run() {
   local name=$1 want=$2 wantf=$3 out rc last; shift 3; [[ $# -gt 0 ]] || set -- r1 T1
   rm -f "$tmp/calls"
   out=$(bash "$DS" "$@" 2>/dev/null); rc=$?; last=$(tail -1 <<<"$out")
-  if [[ $rc -eq $want && "$last" =~ ^DISPATCH\ T1\ exit=$want\ findings=$wantf\ log= ]]; then ok "$name"
+  if [[ $rc -eq $want && "$last" =~ ^DISPATCH\ ${2:-T1}\ exit=$want\ findings=$wantf\ log= ]]; then ok "$name"
   else no "$name" "exit $rc, last line: $last"; fi
 }
 F=runs/r1/findings/T1.md
@@ -146,6 +146,33 @@ STUB=answer run "implementer pi --continue -> 0" 0 yes r1 T1 --continue
 grep -qx -- -c "$tmp/piargs" && grep -q "Notes from review" "$tmp/piargs" && ok "pi --continue resumes its session" ||
   no "pi --continue" "no -c / review message"
 rm -f "$F"; STUB=error run "pi model error (exit 0) -> 4" 4 no
+
+# id "solo": the reply is the report; own rules, no worker skill, a bigger window in a private settings copy.
+cat > "$tmp/bin/pi" <<'EOF'
+#!/usr/bin/env bash
+n=$(( $(cat "$STUB_DIR/calls" 2>/dev/null || echo 0) + 1 )); echo $n > "$STUB_DIR/calls"
+printf '%s\n' "$@" > "$STUB_DIR/piargs"; echo "$PI_CODING_AGENT_DIR" > "$STUB_DIR/pidir"
+jq '.providers.atlas.models[0].contextWindow' "$PI_CODING_AGENT_DIR/models.json" > "$STUB_DIR/ctx"
+sd=$(sed -n '/^--session-dir$/{n;p;}' "$STUB_DIR/piargs"); mkdir -p "$sd" && touch "$sd/s.jsonl"
+if [[ "$STUB" == solo-late && $n == 1 ]]; then exit 124; fi
+printf '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"# Report\\n## Table\\n| a | b |\\n%0700d"}]}}\n' 0
+EOF
+mkdir -p "$tmp/piagent"; echo '{"providers":{"atlas":{"models":[{"id":"qwen3.8-flash-next","contextWindow":80000}]}}}' > "$tmp/piagent/models.json"
+export PI_CODING_AGENT_DIR="$tmp/piagent"; cp runs/r1/tasks/T1.md runs/r1/tasks/solo.md; S=runs/r1/findings/solo.md
+F_was="$F"; F="$S"; rm -f "$tmp/calls"
+STUB=solo run "solo -> report saved" 0 yes r1 solo
+grep -qF "solo-researcher" runs/r1/logs/pi-solo.md 2>/dev/null || grep -q "Your final reply IS the report" runs/r1/logs/pi-solo.md && ! grep -qF worker-research "$tmp/piargs" &&
+  ok "solo gets its own rules" || no "solo rules" "wrong system prompt"
+[[ "$(cat "$tmp/ctx")" == 160000 && "$(jq '.providers.atlas.models[0].contextWindow' "$tmp/piagent/models.json")" == 80000 && ! -e "$(cat "$tmp/pidir")" ]] &&
+  ok "solo window raised in a private copy, copy deleted" || no "solo window" "ctx $(cat "$tmp/ctx"), dir $(cat "$tmp/pidir")"
+rm -f "$S" "$tmp/calls"; STUB=solo-late run "solo out of time -> report from what it has" 0 yes r1 solo
+[[ "$(cat "$tmp/calls")" == 2 ]] && grep -q "Time is up" "$tmp/piargs" && grep -qx -- -c "$tmp/piargs" && ok "solo salvage resumes the session" || no "solo salvage" "calls $(cat "$tmp/calls")"
+# run-research.sh solo: brief.md in, report.md out; a used run name is refused.
+RR="$(dirname "$DS")/run-research.sh"; mkdir -p runs/r2; echo "Q?" > runs/r2/brief.md; rm -f "$tmp/calls"
+STUB=solo bash "$RR" solo r2 >/dev/null; out=$(WAIT_S=30 bash "$RR" wait r2 | tail -1)
+[[ -s runs/r2/report.md && "$out" == *"findings=solo missing= draft=yes running=0" ]] && ok "run-research solo -> report.md" || no "run solo" "$out"
+bash "$RR" solo r2 >/dev/null 2>&1; [[ $? == 2 ]] && ok "solo refuses a used run" || no "solo reuse" "accepted"
+F="$F_was"; unset PI_CODING_AGENT_DIR
 echo '{"implementer":"claude"}' > runs/config.json
 run "unknown implementer -> 2" 2 no
 

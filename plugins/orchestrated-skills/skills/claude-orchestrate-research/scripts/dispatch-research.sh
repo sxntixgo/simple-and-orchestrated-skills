@@ -5,6 +5,9 @@
 #   dispatch-research.sh <run> <id>              first attempt
 #   dispatch-research.sh <run> <id> --continue   re-dispatch with review notes (same session)
 #
+# The id "solo" (pi only): one researcher answers the whole brief and its reply is the report itself. It gets
+# `solo_timeout_min` (100), `solo_context` tokens (160000) and worker/agent/solo-researcher.md as its rules.
+#
 # Run inside the research workspace (repo root or below), in the background.
 # Reads runs/<run>/tasks/<id>.md; writes the researcher's final answer to runs/<run>/findings/<id>.md.
 # The researcher can't write files: its last message IS the findings.
@@ -34,6 +37,7 @@ conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/nu
 model="$(conf model)";                 model="${model:-atlas/qwen3.8-flash-next}"
 concurrency="$(conf concurrency)";     concurrency="${concurrency:-2}"
 timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-90}"
+solo=0; if [[ "$id" == solo ]]; then solo=1; timeout_min="$(conf solo_timeout_min)"; timeout_min="${timeout_min:-100}"; fi
 # RA_RESEARCH_IMPLEMENTER (set by an app for all its users, e.g. research-app's admin setting) wins over the config.
 implementer="${RA_RESEARCH_IMPLEMENTER:-$(conf implementer)}"; implementer="${implementer:-opencode}"
 case "$implementer" in
@@ -46,6 +50,7 @@ case "$implementer" in
       export ORCHESTRA_PI_ROLE=researcher ;;
   *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
 esac
+(( ! solo )) || [[ $implementer == pi && -f "$plugin/worker/agent/solo-researcher.md" ]] || die 2 "solo needs implementer pi"
 
 # Slots: pid file "<pid> <where>", touched every heartbeat_s. Same place → kill -0 decides; from
 # another container or the host a pid can't be checked → alive while touched in the last
@@ -101,7 +106,7 @@ fi
 # The worker's context window must fit one request's share of the server's context (LM Studio splits
 # context_length over its parallel slots); a larger one never compacts and overflows mid-task.
 ctxchk="$plugin/skills/claude-dispatch/scripts/context-check.sh"
-if [[ -f "$ctxchk" ]]; then bash "$ctxchk" "$implementer" "$model" || die 2 "worker context window too large for the model server (see above)"; fi
+if [[ -f "$ctxchk" ]] && (( ! solo )); then bash "$ctxchk" "$implementer" "$model" || die 2 "worker context window too large for the model server (see above)"; fi
 
 n=$(ls "$dir/logs/$id".*.jsonl 2>/dev/null | wc -l | tr -d ' '); n=$((n + 1))
 log="$root/$dir/logs/$id.$n.jsonl"
@@ -117,12 +122,17 @@ if [[ "$mode" == "--continue" ]] && (( ${#session_args[@]} )); then
 else
   msg="Research the attached sub-question with the worker-research skill. Your final reply must be the findings in that skill's format, nothing else."
 fi
+salvage_msg="Your last reply was not the findings. Stop researching now and reply with the COMPLETE findings in the worker-research format, nothing else (status: partial if parts are missing, listed under Gaps)."
+if (( solo )); then
+  msg="Answer the attached question. Your final reply must be the finished report, nothing else."
+  salvage_msg="Time is up: no more searching. Reply now with the finished report, with everything you have found so far; write \"not found\" where a value is missing and list it under Not verified."
+fi
 tmo=(); command -v timeout >/dev/null && tmo=(timeout "${timeout_min}m")
 
 pidf="$slots/$run.$id.pid"
 echo "$$ $here" > "$pidf"
 ( while kill -0 $$ 2>/dev/null && [[ -e "$pidf" ]]; do touch "$pidf"; sleep "$heartbeat_s"; done ) >/dev/null 2>&1 &
-hb=$!; trap 'kill $hb 2>/dev/null' EXIT
+hb=$!; pi_dir=""; trap 'kill $hb 2>/dev/null; [[ -z "$pi_dir" ]] || rm -rf "$pi_dir"' EXIT
 # Two runs starting at the same moment can fail before a session exists: "database is locked"
 # (opencode's SQLite) or, on opencode 2, "Standalone server exited before reporting readiness".
 # Retry those (only those) after a random pause. opencode 2 writes "sessionID":"" on such errors,
@@ -132,11 +142,24 @@ if [[ $implementer == pi ]]; then
   # The researcher's rules as system prompt, only the research skill, read-only tools; pi-guard.ts
   # (role researcher) allows bash only as one plain search / fetch-text / fetch-media command.
   pi_rules="$root/$dir/logs/pi-researcher.md"; pi_prompt "$plugin/worker/agent/researcher.md" "$pi_rules"
+  pi_skill=(--skill "$plugin/worker/skills/worker-research")
+  if (( solo )); then
+    # One researcher at a time, so it may use more than its share of the server's context (LM Studio's slots
+    # draw on one pool: measured 2026-12-27, single requests of 139k tokens with 3 slots on 262k). A private copy
+    # of pi's settings, because the window is set there; it can hold a key, so it is deleted at the end.
+    pi_rules="$root/$dir/logs/pi-solo.md"; cp "$plugin/worker/agent/solo-researcher.md" "$pi_rules"; pi_skill=()
+    pi_dir="$(umask 077; mktemp -d)"; ctx="$(conf solo_context)"
+    cp -R "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/." "$pi_dir/" 2>/dev/null
+    jq --arg p "${model%%/*}" --arg m "${model#*/}" --argjson c "${ctx:-160000}" \
+      '(.providers[$p].models[] | select(.id == $m) | .contextWindow) = $c' \
+      "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/models.json" > "$pi_dir/models.json" || die 2 "solo: no $model in pi's models.json"
+    export PI_CODING_AGENT_DIR="$pi_dir"
+  fi
 fi
 run_researcher() {  # one run into $log; sets rc
   if [[ $implementer == pi ]]; then
     ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} "$pi_bin" --mode json --no-approve --no-extensions \
-      -e "$plugin/worker/pi-guard.ts" --no-skills --skill "$plugin/worker/skills/worker-research" --no-mcp \
+      -e "$plugin/worker/pi-guard.ts" --no-skills ${pi_skill[@]+"${pi_skill[@]}"} --no-mcp \
       --no-prompt-templates --no-themes --tools read,bash,grep,find,ls --append-system-prompt "$pi_rules" \
       --session-dir "$pi_sessions" --name "research $run/$id#$n" --model "$model" \
       ${session_args[@]+"${session_args[@]}"} "@$task" "$msg" ) < /dev/null > "$log" 2>&1
@@ -168,7 +191,10 @@ final_reply() {  # the researcher's final answer from $log, an outer ```markdown
   printf '%s\n' "$out" | awk 'NF && !s {s=1; if ($0 ~ /^```/) next} {l[++n]=$0}
     END {while (n && l[n] ~ /^[[:space:]]*$/) n--; if (n && l[n] ~ /^```[[:space:]]*$/) n--; for (i=1;i<=n;i++) print l[i]}'
 }
-is_findings() { grep -qE '^## (Answer|Claims)' <<<"$1"; }
+is_findings() {
+  if (( solo )); then (( ${#1} > 600 )) && grep -qE '^(## |\|.*\|)' <<<"$1"; return; fi   # the question may set its own sections
+  grep -qE '^## (Answer|Claims)' <<<"$1"
+}
 
 run_researcher
 out=$(final_reply)
@@ -182,7 +208,7 @@ if [[ $rc -eq 0 || $rc -eq 124 ]] && ! is_findings "$out"; then
   else sid=$(session_id "$log"); [[ -n "$sid" ]] && session_args=(--session "$sid"); fi
   if (( ${#session_args[@]} )); then
     echo "the reply was not findings, continuing once in the same session" >&2
-    msg="Your last reply was not the findings. Stop researching now and reply with the COMPLETE findings in the worker-research format, nothing else (status: partial if parts are missing, listed under Gaps)."
+    msg="$salvage_msg"
     n=$((n + 1)); log="$root/$dir/logs/$id.$n.jsonl"
     run_researcher
     out=$(final_reply)
