@@ -6,7 +6,7 @@
 #   dispatch-research.sh <run> <id> --continue   re-dispatch with review notes (same session)
 #
 # The id "solo" (pi only): one researcher answers the whole brief and its reply is the report itself. It gets
-# `solo_timeout_min` (100), `solo_context` tokens (160000) and solo-researcher.md (next to this script) as its rules.
+# `solo_timeout_min` (100), `solo_context` tokens (160000), `solo_max_tokens` for one reply (40000) and solo-researcher.md (next to this script) as its rules.
 #
 # Run inside the research workspace (repo root or below), in the background.
 # Reads runs/<run>/tasks/<id>.md; writes the researcher's final answer to runs/<run>/findings/<id>.md.
@@ -148,10 +148,10 @@ if [[ $implementer == pi ]]; then
     # draw on one pool: measured 2026-12-27, single requests of 139k tokens with 3 slots on 262k). A private copy
     # of pi's settings, because the window is set there; it can hold a key, so it is deleted at the end.
     pi_rules="$root/$dir/logs/pi-solo.md"; cp "$plugin/skills/claude-orchestrate-research/scripts/solo-researcher.md" "$pi_rules"; pi_skill=()
-    pi_dir="$(umask 077; mktemp -d)"; ctx="$(conf solo_context)"
+    pi_dir="$(umask 077; mktemp -d)"; ctx="$(conf solo_context)"; max_out="$(conf solo_max_tokens)"
     cp -R "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/." "$pi_dir/" 2>/dev/null
-    jq --arg p "${model%%/*}" --arg m "${model#*/}" --argjson c "${ctx:-160000}" \
-      '(.providers[$p].models[] | select(.id == $m) | .contextWindow) = $c' \
+    jq --arg p "${model%%/*}" --arg m "${model#*/}" --argjson c "${ctx:-160000}" --argjson o "${max_out:-40000}" \
+      '(.providers[$p].models[] | select(.id == $m)) |= (.contextWindow = $c | .maxTokens = $o)' \
       "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/models.json" > "$pi_dir/models.json" || die 2 "solo: no $model in pi's models.json"
     export PI_CODING_AGENT_DIR="$pi_dir"
   fi
@@ -191,6 +191,9 @@ final_reply() {  # the researcher's final answer from $log, an outer ```markdown
   printf '%s\n' "$out" | awk 'NF && !s {s=1; if ($0 ~ /^```/) next} {l[++n]=$0}
     END {while (n && l[n] ~ /^[[:space:]]*$/) n--; if (n && l[n] ~ /^```[[:space:]]*$/) n--; for (i=1;i<=n;i++) print l[i]}'
 }
+cut_off() {  # pi: the last reply hit the output limit, so the report stops mid-sentence
+  [[ $implementer == pi ]] && grep '^{"type":"message_end"' "$log" | jq -rs '[.[] | select(.message.role == "assistant")] | last | .message.stopReason // ""' 2>/dev/null | grep -qx length
+}
 is_findings() {
   if (( solo )); then (( ${#1} > 600 )) && grep -qE '^(## |\|.*\|)' <<<"$1"; return; fi   # the question may set its own sections
   grep -qE '^## (Answer|Claims)' <<<"$1"
@@ -213,6 +216,20 @@ if [[ $rc -eq 0 || $rc -eq 124 ]] && ! is_findings "$out"; then
     run_researcher
     out=$(final_reply)
   fi
+fi
+# A report longer than one reply (2026-12-28: a 39,000-character one ended mid-sentence): ask for the rest in the
+# same session, from the start of the broken line, and join the parts.
+if (( solo )); then
+  for _ in 1 2 3; do
+    { [[ $rc -eq 0 ]] && cut_off && pi_has_session; } || break
+    keep="$(sed '$d' <<<"$out")"; broken="$(tail -1 <<<"$out")"
+    echo "the report was cut off at the output limit, asking for the rest" >&2
+    msg="Your report was cut off by the length limit. Reply with only the rest of it: start again at the beginning of the line that starts with \"${broken:0:80}\", then go on to the end. No introduction, nothing you already wrote before that line, no more searching."
+    session_args=(-c); n=$((n + 1)); log="$root/$dir/logs/$id.$n.jsonl"
+    run_researcher
+    rest="$(final_reply)"; [[ -n "${rest//[[:space:]]/}" ]] || break
+    out="$keep"$'\n'"$rest"
+  done
 fi
 kill $hb 2>/dev/null; rm -f "$pidf"
 

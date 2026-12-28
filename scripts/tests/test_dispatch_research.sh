@@ -152,9 +152,13 @@ cat > "$tmp/bin/pi" <<'EOF'
 #!/usr/bin/env bash
 n=$(( $(cat "$STUB_DIR/calls" 2>/dev/null || echo 0) + 1 )); echo $n > "$STUB_DIR/calls"
 printf '%s\n' "$@" > "$STUB_DIR/piargs"; echo "$PI_CODING_AGENT_DIR" > "$STUB_DIR/pidir"
-jq '.providers.atlas.models[0].contextWindow' "$PI_CODING_AGENT_DIR/models.json" > "$STUB_DIR/ctx"
+jq -r '.providers.atlas.models[0] | "\(.contextWindow) \(.maxTokens)"' "$PI_CODING_AGENT_DIR/models.json" > "$STUB_DIR/ctx"
 sd=$(sed -n '/^--session-dir$/{n;p;}' "$STUB_DIR/piargs"); mkdir -p "$sd" && touch "$sd/s.jsonl"
 if [[ "$STUB" == solo-late && $n == 1 ]]; then exit 124; fi
+if [[ "$STUB" == solo-long ]]; then
+  if [[ $n == 1 ]]; then printf '{"type":"message_end","message":{"role":"assistant","stopReason":"length","content":[{"type":"text","text":"# Report\\n## Table\\n%0700d\\n- whole line\\n- I did"}]}}\n' 0
+  else printf '{"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"- I did not find a trial.\\n- The end."}]}}\n'; fi; exit 0
+fi
 printf '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"# Report\\n## Table\\n| a | b |\\n%0700d"}]}}\n' 0
 EOF
 mkdir -p "$tmp/piagent"; echo '{"providers":{"atlas":{"models":[{"id":"qwen3.8-flash-next","contextWindow":80000}]}}}' > "$tmp/piagent/models.json"
@@ -163,10 +167,13 @@ F_was="$F"; F="$S"; rm -f "$tmp/calls"
 STUB=solo run "solo -> report saved" 0 yes r1 solo
 grep -q "Your final reply IS the report" runs/r1/logs/pi-solo.md && ! grep -qF worker-research "$tmp/piargs" &&
   ok "solo gets its own rules" || no "solo rules" "wrong system prompt"
-[[ "$(cat "$tmp/ctx")" == 160000 && "$(jq '.providers.atlas.models[0].contextWindow' "$tmp/piagent/models.json")" == 80000 && ! -e "$(cat "$tmp/pidir")" ]] &&
+[[ "$(cat "$tmp/ctx")" == "160000 40000" && "$(jq '.providers.atlas.models[0].contextWindow' "$tmp/piagent/models.json")" == 80000 && ! -e "$(cat "$tmp/pidir")" ]] &&
   ok "solo window raised in a private copy, copy deleted" || no "solo window" "ctx $(cat "$tmp/ctx"), dir $(cat "$tmp/pidir")"
 rm -f "$S" "$tmp/calls"; STUB=solo-late run "solo out of time -> report from what it has" 0 yes r1 solo
 [[ "$(cat "$tmp/calls")" == 2 ]] && grep -q "Time is up" "$tmp/piargs" && grep -qx -- -c "$tmp/piargs" && ok "solo salvage resumes the session" || no "solo salvage" "calls $(cat "$tmp/calls")"
+rm -f "$S" "$tmp/calls"; STUB=solo-long run "solo report longer than one reply -> 0" 0 yes r1 solo
+[[ "$(cat "$tmp/calls")" == 2 && "$(tail -3 "$S")" == $'- whole line\n- I did not find a trial.\n- The end.' ]] && grep -q 'starts with "- I did"' "$tmp/piargs" &&
+  ok "the rest is joined at the broken line" || no "long report" "$(tail -3 "$S")"
 # run-research.sh solo: brief.md in, report.md out; a used run name is refused.
 RR="$(dirname "$DS")/run-research.sh"; mkdir -p runs/r2; echo "Q?" > runs/r2/brief.md; rm -f "$tmp/calls"
 STUB=solo bash "$RR" solo r2 >/dev/null; out=$(WAIT_S=30 bash "$RR" wait r2 | tail -1)
