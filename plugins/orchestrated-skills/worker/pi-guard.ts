@@ -10,7 +10,9 @@
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const researchCommand = /^\s*(search|fetch-text|fetch-media)\s[^;&|`$<>\n\\]*$/;
+// Outside quotes no character that means something to the shell; inside single quotes anything, inside
+// double quotes anything but $ ` \ (web addresses have & in them: 10 refused in one run, 2026-12-27).
+export const researchCommand = /^[ \t]*(search|fetch-text|fetch-media)[ \t](?:[^;&|`$<>\n\r\\'"()]|'[^'\n\r]*'|"[^"`$\\\n\r]*")*$/;
 
 function isEnvFile(p: string): boolean {
 	const base = path.basename(p);
@@ -22,7 +24,7 @@ export default function (pi: ExtensionAPI) {
 		const input = event.input as Record<string, unknown>;
 		if (event.toolName === "bash") {
 			if (researchCommand.test(String(input.command ?? ""))) return undefined;
-			return { block: true, reason: "Researchers may run only one plain search, fetch-text or fetch-media command per call (no pipes, ;, && or redirects)." };
+			return { block: true, reason: "Researchers may run only one plain search, fetch-text or fetch-media command per call (no pipes, ;, && or redirects). Put a web address in single quotes." };
 		}
 		if (event.toolName === "write" || event.toolName === "edit") {
 			return { block: true, reason: "Researchers don't write files: your final reply is the findings." };

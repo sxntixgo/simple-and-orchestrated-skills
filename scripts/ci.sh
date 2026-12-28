@@ -52,6 +52,7 @@ done < <(git ls-files '*.py')
 echo "checked $(git ls-files '*.sh' '*.py' | wc -l | tr -d ' ') scripts"
 
 step "script tests"
+if command -v node >/dev/null; then node scripts/tests/test_pi_guard.mjs || bad test_pi_guard.mjs; else echo "skip: test_pi_guard.mjs needs node"; fi
 for t in scripts/tests/*.sh; do
   out=$(bash "$t" 2>&1); rc=$?
   echo "$out" | grep -E '^(ok|FAIL)'
