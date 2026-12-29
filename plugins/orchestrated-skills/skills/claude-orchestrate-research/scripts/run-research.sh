@@ -95,7 +95,7 @@ case "$cmd" in
         touch "$R/run.done"
         break
       fi
-      sleep 10; t=$((t + 10))
+      sleep 2; t=$((t + 2))
     done
     if [[ ! -f "$R/run.done" ]]; then
       n=$(ls "$R"/findings/*.md 2>/dev/null | wc -l | tr -d ' ')

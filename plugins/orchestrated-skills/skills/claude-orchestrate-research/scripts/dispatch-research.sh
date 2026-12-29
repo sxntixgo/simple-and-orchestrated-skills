@@ -132,7 +132,7 @@ tmo=(); command -v timeout >/dev/null && tmo=(timeout "${timeout_min}m")
 pidf="$slots/$run.$id.pid"
 echo "$$ $here" > "$pidf"
 ( while kill -0 $$ 2>/dev/null && [[ -e "$pidf" ]]; do touch "$pidf"; sleep "$heartbeat_s"; done ) >/dev/null 2>&1 &
-hb=$!; pi_dir=""; trap 'kill $hb 2>/dev/null; [[ -z "$pi_dir" ]] || rm -rf "$pi_dir"' EXIT
+hb=$!; pi_dir=""; pi_think=(); trap 'kill $hb 2>/dev/null; [[ -z "$pi_dir" ]] || rm -rf "$pi_dir"' EXIT
 # Two runs starting at the same moment can fail before a session exists: "database is locked"
 # (opencode's SQLite) or, on opencode 2, "Standalone server exited before reporting readiness".
 # Retry those (only those) after a random pause. opencode 2 writes "sessionID":"" on such errors,
@@ -147,11 +147,12 @@ if [[ $implementer == pi ]]; then
     # One researcher at a time, so it may use more than its share of the server's context (LM Studio's slots
     # draw on one pool: measured 2026-12-27, single requests of 139k tokens with 3 slots on 262k). A private copy
     # of pi's settings, because the window is set there; it can hold a key, so it is deleted at the end.
+    think="$(conf solo_think_rounds)"; pi_think=(--thinking medium); export ORCHESTRA_THINK_ROUNDS="${think:-4 3}"   # pi-guard.ts: think only at checkpoints ("4 3": round 4, then every 3rd)
     pi_rules="$root/$dir/logs/pi-solo.md"; cp "$plugin/skills/claude-orchestrate-research/scripts/solo-researcher.md" "$pi_rules"; pi_skill=()
     pi_dir="$(umask 077; mktemp -d)"; ctx="$(conf solo_context)"; max_out="$(conf solo_max_tokens)"
     cp -R "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/." "$pi_dir/" 2>/dev/null
     jq --arg p "${model%%/*}" --arg m "${model#*/}" --argjson c "${ctx:-160000}" --argjson o "${max_out:-40000}" \
-      '(.providers[$p].models[] | select(.id == $m)) |= (.contextWindow = $c | .maxTokens = $o)' \
+      '(.providers[$p].models[] | select(.id == $m)) |= (.contextWindow = $c | .maxTokens = $o | .thinkingLevelMap = ((.thinkingLevelMap // {}) + {off: "none"}))' \
       "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/models.json" > "$pi_dir/models.json" || die 2 "solo: no $model in pi's models.json"
     export PI_CODING_AGENT_DIR="$pi_dir" ORCHESTRA_PAGES_DIR="$root/$dir/logs/pages"   # pi-guard.ts saves every page there
   fi
@@ -161,7 +162,7 @@ run_researcher() {  # one run into $log; sets rc
     ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} "$pi_bin" --mode json --no-approve --no-extensions \
       -e "$plugin/worker/pi-guard.ts" --no-skills ${pi_skill[@]+"${pi_skill[@]}"} --no-mcp \
       --no-prompt-templates --no-themes --tools read,bash,grep,find,ls --append-system-prompt "$pi_rules" \
-      --session-dir "$pi_sessions" --name "research $run/$id#$n" --model "$model" \
+      --session-dir "$pi_sessions" ${pi_think[@]+"${pi_think[@]}"} --name "research $run/$id#$n" --model "$model" \
       ${session_args[@]+"${session_args[@]}"} "@$task" "$msg" ) < /dev/null > "$log" 2>&1
     rc=$(pi_rc "$log" $?)
     return 0
@@ -237,6 +238,22 @@ fi
 checker="$plugin/skills/claude-orchestrate-research/scripts/check-table.py"
 if (( solo )) && [[ $rc -eq 0 && -f "$checker" ]] && is_findings "$out" && command -v python3 >/dev/null; then
   draft="$root/$dir/logs/solo.draft.md"; printf '%s\n' "$out" > "$draft"
+  # A long table given up on (2026-12-29: 321 of 555 cells "not found" after 5 minutes): go on, twice at most, while it helps.
+  empty() { python3 "$checker" blanks "$draft" | awk '{n += $1} END {print n + 0}'; }
+  for _ in 1 2; do
+    before="$(empty)"; { (( before > 0 )) && pi_has_session; } || break
+    echo "blank cells: $before, researching on" >&2
+    msg="Your report is not finished. Cells left \"not found\":
+$(python3 "$checker" blanks "$draft")
+
+There is plenty of time. Go on researching those cells, starting with sources that show a column for many rows at once (an official yearly report or data file, an API that takes several items per call), then the rest item by item, many calls per round. Leave \"not found\" only where you looked and the source does not say. Then reply with the COMPLETE finished report, every row and every section."
+    session_args=(-c); n=$((n + 1)); log="$root/$dir/logs/$id.$n.jsonl"
+    run_researcher; next="$(final_reply)"; rc=0
+    is_findings "$next" && ! cut_off || break
+    printf '%s\n' "$next" > "$draft.next"
+    (( $(python3 "$checker" blanks "$draft.next" | awk '{n += $1} END {print n + 0}') < before )) || break
+    mv "$draft.next" "$draft"; out="$next"
+  done
   doubts="$(python3 "$checker" check "$draft" "$root/$dir/logs/solo".*.jsonl)"; crc=$?
   if (( crc == 1 )) && [[ -n "$doubts" ]]; then
     echo "table check: $(grep -c '^- ' <<<"$doubts") rows to correct" >&2

@@ -10,8 +10,10 @@ Your final reply IS the report; nobody rewrites it. You cannot write files.
 - `fetch-media URL`: a video or podcast as a transcript with timestamps.
 
 ## How to work
-1. **Many calls per turn.** Send 4–10 independent searches and fetches together in one reply; one call per
-   turn is slow. Never repeat a call that already answered.
+1. **Few rounds, many calls in each.** Every round costs the same however many calls it holds, so send 4–10
+   searches and fetches together in one reply. Round 1: one search per part of the question, all at once. Round 2: fetch the best
+   official page for every part, all at once. Round 3 and 4: only what is still missing. Most questions are done
+   after 4–6 rounds; only long lists need more. Never repeat a call that already answered.
 2. **Find the one official source that covers most of it** (an official list, a release page, a data feed, an API)
    before looking anything up item by item. Then fill the remaining cells, several items per call where the
    source allows it.

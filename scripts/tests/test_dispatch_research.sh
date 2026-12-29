@@ -185,16 +185,26 @@ say() { jq -nc --arg t "$1" '{type:"message_end",message:{role:"assistant",conte
 page=$'| 1. | Alhemo | concizumab-mtci | 12/20/2024 |\n| 2. | Vyloy | zolbetuximab-clzb | 10/18/2024 |\n| 3. | Ojemda | tovorafenib | 4/23/2024 |\n| 4. | Voydeya | danicopan | 3/29/2024 |\n| 5. | Duvyzat | givinostat | 3/21/2024 |\n| 6. | Rezdiffra | resmetirom | 3/14/2024 |'
 row() { echo "| $1 | $2 | $3 | Yes |"; }
 rows="$(row Ojemda tovorafenib 2024-04-23; row Voydeya danicopan 2024-03-29; row Duvyzat givinostat 2024-03-21; row Rezdiffra resmetirom 2024-03-14)"
-if [[ $n == 1 ]]; then
+if [[ $n == 1 && "$STUB" == blanks ]]; then
+  say "## Answer
+$(printf 'filler %.0s' {1..100})
+
+| Brand | Ingredient | Approved | Orphan |
+|---|---|---|---|
+$(for i in {1..12}; do row "Drug$i" "not found" Yes; done)
+
+Round 1."
+elif [[ $n == 1 ]]; then
   jq -nc --arg t "$page" '{type:"tool_execution_end",isError:false,result:{content:[{type:"text",text:$t}]}}'
   say "## Answer
 Six drugs were approved, and this sentence only makes the stub report long enough to count as a report. $(printf 'filler %.0s' {1..80})
 
 | Brand | Ingredient | Approved | Orphan |
 |---|---|---|---|
-$(row '**Alhemo**' tirzepatide 2024-12-20)
+$(row '**[Alhemo](https://a.example/?q=name:(A+OR+B)&n=1)**' tirzepatide 2024-12-20)
 $(row Vyloy ormeloxifene 2024-10-18)
 $rows
+$(for i in 1 2 3 4 5 6; do row "Drug$i" "not found" "not found"; done)
 
 ## Not verified
 None.
@@ -202,6 +212,15 @@ None.
 ## Notes
 The end."
 elif [[ "$STUB" == table-dead ]]; then exit 1
+elif [[ "$STUB" == blanks ]]; then
+  say "## Answer
+$(printf 'filler %.0s' {1..100})
+
+| Brand | Ingredient | Approved | Orphan |
+|---|---|---|---|
+$(for i in {1..12}; do if (( n == 2 && i < 6 )); then row "Drug$i" "not found" Yes; else row "Drug$i" Yes No; fi; done)
+
+Round $n."
 else say "$(row Alhemo concizumab-mtci 2024-12-20)"; fi
 EOF
 rm -f "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=table run "invented table values -> 0" 0 yes r1 solo
@@ -211,6 +230,8 @@ grep -q '^| Alhemo | concizumab-mtci' "$S" && ! grep -q tirzepatide "$S" && ok "
 [[ "$(sed -n '/^## Not verified/,/^## Notes/p' "$S")" == *'- Vyloy: Ingredient "ormeloxifene"'* && "$(tail -1 "$S")" == "The end." ]] && ok "what stays unconfirmed is listed" || no "table note" "$(tail -9 "$S")"
 rm -f "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=table-dead run "a failed correction keeps the report" 0 yes r1 solo
 grep -q '^- .*Alhemo.*tirzepatide' "$S" && ok "and lists both rows" || no "table fallback" "$(tail -9 "$S")"
+rm -rf "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=blanks run "a table with many blanks goes back to research" 0 yes r1 solo
+[[ "$(cat "$tmp/calls")" == 3 && "$(tail -1 "$S")" == "Round 3." ]] && ok "until they are filled, twice at most" || no "blanks" "calls $(cat "$tmp/calls"), $(tail -1 "$S")"
 cp "$tmp/pi.solo" "$tmp/bin/pi"
 # run-research.sh solo: brief.md in, report.md out; a used run name is refused.
 RR="$(dirname "$DS")/run-research.sh"; mkdir -p runs/r2; echo "Q?" > runs/r2/brief.md; rm -f "$tmp/calls"

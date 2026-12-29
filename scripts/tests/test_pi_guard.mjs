@@ -22,5 +22,11 @@ if (one?.messages.length !== 3 || one.messages[2] !== u || !said.includes("logs/
 if (two?.messages[1].content[0].text !== said) bad.push("the list changed without a new summary");
 if (!(await on.context({ messages: [{ ...sum, summary: "t" }] }, ctx)).messages[1].content[0].text.includes("002.txt")) bad.push("the list isn't renewed");
 fs.rmSync(path.dirname(path.dirname(dir)), { recursive: true });
-console.log(bad.length ? "FAIL " + bad.join("\nFAIL ") : `ok   ${yes.length} allowed, ${no.length} refused, pages listed after a summary`);
+// Thinking only at checkpoints: rounds 1, 4, 7…; the checkpoint question goes with those requests and is not kept.
+delete process.env.ORCHESTRA_PAGES_DIR; process.env.ORCHESTRA_THINK_ROUNDS = "4 3";
+const h = {}, levels = []; guard({ on: (e, f) => { h[e] = f; }, setThinkingLevel: (l) => levels.push(l) }); await h.agent_start();
+const asked = []; for (let r = 1; r <= 8; r++) { if ((await h.context({ messages: [u] }))?.messages[1].content[0].text.startsWith(`Checkpoint after ${r - 1} rounds`)) asked.push(r); await h.turn_end(); }
+if (asked.join() !== "4,7" || levels.join() !== "off,off,medium,off,off,medium,off,off") bad.push(`checkpoints at ${asked}, levels ${levels}`);
+process.env.ORCHESTRA_THINK_ROUNDS = ""; const none = {}; guard({ on: (e, f) => { none[e] = f; } }); if (none.turn_end || none.context) bad.push("checkpoints without the setting");
+console.log(bad.length ? "FAIL " + bad.join("\nFAIL ") : `ok   ${yes.length} allowed, ${no.length} refused, pages listed after a summary, thinking at checkpoints`);
 process.exit(bad.length ? 1 : 0);

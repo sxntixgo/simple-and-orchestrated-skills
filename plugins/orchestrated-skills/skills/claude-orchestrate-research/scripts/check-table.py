@@ -2,18 +2,21 @@
 """check-table.py: are the values in a report's tables on the pages the researcher read? Code only, no model.
 
   check-table.py check REPORT.md LOG.jsonl...            one line per doubtful row + what the pages say; exit 1 if any
+  check-table.py blanks REPORT.md                        long tables with over a tenth of their cells empty, per column; exit 1 if any
   check-table.py merge REPORT.md REPLY.md                REPORT with the rows of REPLY put in place of the same rows
   check-table.py note  REPORT.md LOG.jsonl...            REPORT with a list of the values still not found
 
 A long run can outgrow the model's window; its early pages are then summarised and the model may fill the gaps from
 memory (2026-12-29: 26 of 50 drug names in a 111-row table were invented). The pages are still in pi's log.
-A value counts as found when it stands near its row's name (same line in a table, else within NEAR characters).
+A value counts as found when it stands near its row's name (same line in a table, else within NEAR characters), or near
+two more values of its row.
 Checked: names, dates, identifiers, decimals and numbers from 1000 up. Not checked: yes/no, words of judgement,
-long text, small whole numbers and calculated columns.
+long text (over MAX_WORDS words: a comparison grid, not a list), small whole numbers and calculated columns; tables under
+MIN_ROWS rows, often grids with the items as columns and written while the pages are still in view.
 """
 import json, re, sys, unicodedata
 
-NEAR, MIN_ROWS, MAX_ROWS = 3000, 5, 60
+NEAR, MIN_ROWS, MAX_ROWS, MAX_WORDS = 3000, 12, 60, 12
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
 MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 SKIP = re.compile(r"not (?:found|given|applicable|available|reported|listed|stated)|none|unknown|n/?a|tbd|yes|no|true|false|priority|standard|-+|\?+")
@@ -39,7 +42,7 @@ def cells(line):
 
 
 def plain(cell):
-    cell = re.sub(r"\[([^\]]*)\]\([^)]*\)+", r"\1", cell)
+    cell = re.sub(r"\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)", r"\1", cell)   # the address may hold (…) itself
     return re.sub(r"<[^>]*>|https?://\S+", " ", cell).strip()
 
 
@@ -74,6 +77,8 @@ def atoms(cell):
     """The checkable values of a cell, normalised."""
     t = norm(plain(cell)).strip(" .")
     if not t or SKIP.fullmatch(re.sub(r"\s*\(.*", "", t)) or t.startswith("not "):
+        return []
+    if len(re.findall(r"[a-z]{2,}", t)) > MAX_WORDS:
         return []
     dates = re.findall(r"\d{4}-\d\d-\d\d", t)
     rest = re.sub(r"\d{4}-\d\d-\d\d", " ", t)
@@ -130,12 +135,20 @@ def has(passages, value):
     return any(rx.search(t) for t, _ in passages)
 
 
+def together(pages, value, others):
+    """Two or more of the row's other values stand near this one: the item's own page, which may not use its short name."""
+    return len(others) > 1 and any(sum(has([p], o) for o in others) > 1 for p in pages.around(value))
+
+
 def check(report, pages):
     """-> [(line number, row name, [(column, cell)], hint)], for tables of MIN_ROWS rows and more"""
     bad = []
     for head, rows in tables(report):
         if len(rows) < MIN_ROWS:
             continue
+        names = [n for _, cs in rows for n in [label(cs)[1]] if len(n) > 2]
+        if sum(not pages.around(n) for n in names) > len(names) / 2:
+            continue        # rows named in the report's own words: nothing to compare with
         for no, cs in rows:
             at, name = label(cs)
             if len(name) < 3:
@@ -145,12 +158,12 @@ def check(report, pages):
             more = [p for x in ids if has(near, x) for p in pages.around(x)]
             if not near and sum(bool(atoms(c)) for c in cs[at + 1:]) < 2:
                 continue        # a "not found" row, or a table of properties whose labels are the report's own
-            wrong = []
+            wrong, row = [], {v for c in cs[at + 1:] for v in atoms(c)}
             for i, c in enumerate(cs):
                 col = norm(plain(head[i])) if i < len(head) else ""
                 if i <= at or CALCULATED.search(col):
                     continue
-                if any(not has(near, v) and not has(more, v) for v in atoms(c)):
+                if any(not has(near, v) and not has(more, v) and not together(pages, v, row - {v}) for v in atoms(c)):
                     wrong.append((plain(head[i]) if i < len(head) else "?", plain(c)))
             if wrong:
                 bad.append((no, plain(cs[at]), wrong, hint(near)))
@@ -198,7 +211,33 @@ def note(report, bad):
     return "\n".join(lines[:end] + text + ([""] if end < len(lines) else []) + lines[end:]) + "\n"
 
 
+def blanks(report):
+    """-> [(rows, empty cells, all cells, {column: empty})]; rows with nothing but blanks (an item that doesn't exist) don't count"""
+    out = []
+    for head, rows in tables(report):
+        if len(rows) < MIN_ROWS:
+            continue
+        cols, cells_, empty = {}, 0, 0
+        for _, cs in rows:
+            at = label(cs)[0]
+            rest = [(plain(head[i]) if i < len(head) else "?", "link" if "http" in c else norm(plain(c)).strip()) for i, c in enumerate(cs) if i > at]
+            void = [c for c, t in rest if re.fullmatch(r"\W*|\W*(?:not (?:found|verified|known|confirmed|checked|available)|unknown|unverified|n/?a|nf|tbd)\b.{0,25}", t)]
+            if len(void) >= len(rest) - 1:
+                continue
+            cells_ += len(rest); empty += len(void)
+            for c in void:
+                cols[c] = cols.get(c, 0) + 1
+        if empty > cells_ / 10:
+            out.append((len(rows), empty, cells_, cols))
+    return out
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "blanks":
+        found = blanks(open(sys.argv[2], encoding="utf-8").read())
+        for n, e, a, cols in found:
+            print(f"{e} of {a} cells in the table of {n} rows: " + ", ".join(f"{c} {k}" for c, k in sorted(cols.items(), key=lambda x: -x[1])))
+        sys.exit(1 if found else 0)
     if len(sys.argv) < 4 or sys.argv[1] not in ("check", "merge", "note"):
         sys.exit(__doc__)
     cmd, report = sys.argv[1], open(sys.argv[2], encoding="utf-8").read()
