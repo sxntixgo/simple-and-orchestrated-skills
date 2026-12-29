@@ -40,6 +40,7 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.12.2** (2026-12-28) — run-research.sh: `wait` says that a solo researcher is alive and for how long (a chat took 25 quiet minutes for a stall, started a second run and answered from an old report), and a researcher that died ends the wait instead of `running=1` forever.
 - **0.12.1** (2026-12-28) — solo reports longer than one reply are finished: `solo_max_tokens` (40,000) per reply, and a reply that still ends at the limit is continued in the same session and joined at the broken line (a 39,000-character report had ended mid-sentence).
 - **0.12.0** (2026-12-28) — claude-orchestrate-research: `run-research.sh solo <run>` gives the whole brief to one pi researcher with a larger context window, whose last message is the report, and `publish` files it. On five table questions of 148–545 facts it took 20–38 min each and found all but 3 of 1,288 facts; splitting them had mostly run out of time. 90 min per sub-question, and a timed-out researcher reports what it found. pi-guard.ts: shell characters inside a quoted web address (`&`) are allowed.
 - **0.11.1** (2026-12-13) — lean-run.sh: the detached runner starts in its own session (`setsid`) and records `lean.pid`; `wait` collects the run when the runner died without writing `lean.done` and no dispatch of the run is alive (2026-12-07: `wait` said running=1 forever and `lean.done` had to be touched by hand). New `scripts/tests/test_lean_run.sh`.

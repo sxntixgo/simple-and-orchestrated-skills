@@ -183,6 +183,12 @@ out=$(bash "$RR" publish r2 'A/B: "x" title' health news); P="reports/$(date +%F
   ok "publish -> frontmatter, same bytes in reports/" || no "publish" "$out"
 bash "$RR" publish r2 'AB x title' >/dev/null 2>&1; [[ $? == 2 ]] && ok "publish never overwrites" || no "publish twice" "accepted"
 bash "$RR" solo r2 >/dev/null 2>&1; [[ $? == 2 ]] && ok "solo refuses a used run" || no "solo reuse" "accepted"
+out=$(WAIT_S=20 bash "$RR" wait r2); [[ "$out" == *"draft=yes running=0" && "$out" != *"stopped without"* ]] && ok "a second wait shows the report again" || no "second wait" "$out"
+# A working researcher says so (a chat once took the silence for a stall); a dead one ends the wait.
+mkdir -p runs/r3/tasks; echo solo > runs/r3/run.ids; echo "$$ $(( $(date +%s) - 1500 ))" > runs/r3/solo.pid
+out=$(WAIT_S=1 bash "$RR" wait r3); [[ "$out" == *"alive and working, 25 min so far"*"running=1" ]] && ok "wait says the researcher is working" || no "wait progress" "$out"
+true & dead=$!; wait "$dead"; echo "$dead $(date +%s)" > runs/r3/solo.pid
+out=$(WAIT_S=20 bash "$RR" wait r3); [[ "$out" == *"stopped without finishing"*"draft=no running=0" ]] && ok "a dead researcher ends the wait" || no "dead researcher" "$out"
 F="$F_was"; unset PI_CODING_AGENT_DIR
 echo '{"implementer":"claude"}' > runs/config.json
 run "unknown implementer -> 2" 2 no

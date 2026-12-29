@@ -70,6 +70,7 @@ case "$cmd" in
         bash "$D" "$run" solo --continue >> "$R/dispatch-solo.out" 2>&1
       [[ -s "$R/findings/solo.md" ]] && cp "$R/findings/solo.md" "$R/report.md"
       touch "$R/run.done"' _ "$run" "$D" "$R" >/dev/null 2>&1 &
+    echo "$! $(date +%s)" > "$R/solo.pid"
     echo "STARTED $run solo (run-research.sh wait $run)"
     ;;
   publish)
@@ -86,10 +87,20 @@ case "$cmd" in
     ;;
   wait)
     limit="${WAIT_S:-540}"; t=0
-    while [[ ! -f "$R/run.done" ]] && (( t < limit )); do sleep 10; t=$((t + 10)); done
+    # A solo runner that died leaves no run.done: notice it instead of saying running=1 forever.
+    pid="" began=""; [[ -f "$R/solo.pid" ]] && read -r pid began < "$R/solo.pid"
+    while [[ ! -f "$R/run.done" ]] && (( t < limit )); do
+      if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+        sleep 1; [[ -f "$R/run.done" || -s "$R/report.md" ]] || echo "== the researcher stopped without finishing"
+        touch "$R/run.done"
+        break
+      fi
+      sleep 10; t=$((t + 10))
+    done
     if [[ ! -f "$R/run.done" ]]; then
       n=$(ls "$R"/findings/*.md 2>/dev/null | wc -l | tr -d ' ')
       echo "findings so far: $n of $(wc -l < "$R/run.ids" | tr -d ' ')"
+      [[ -z "$began" ]] || echo "the researcher is alive and working, $(( ($(date +%s) - began) / 60 )) min so far. Big questions take an hour or more and nothing is written until the end: that is normal. Call wait again; don't start another run."
       echo "RESEARCH run=$run findings= missing= running=1"; exit 0
     fi
     have=() miss=()
