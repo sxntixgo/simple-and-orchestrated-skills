@@ -174,6 +174,44 @@ rm -f "$S" "$tmp/calls"; STUB=solo-late run "solo out of time -> report from wha
 rm -f "$S" "$tmp/calls"; STUB=solo-long run "solo report longer than one reply -> 0" 0 yes r1 solo
 [[ "$(cat "$tmp/calls")" == 2 && "$(tail -3 "$S")" == $'- whole line\n- I did not find a trial.\n- The end.' ]] && grep -q 'starts with "- I did"' "$tmp/piargs" &&
   ok "the rest is joined at the broken line" || no "long report" "$(tail -3 "$S")"
+cp "$tmp/bin/pi" "$tmp/pi.solo"
+# Table check: a value that is on no page near its row's name goes back once, with what the page says; what stays
+# unconfirmed is listed in the report. The stub invents two of six ingredients and corrects one.
+cat > "$tmp/bin/pi" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$STUB_DIR/piargs"; n=$(($(cat "$STUB_DIR/calls" 2>/dev/null || echo 0) + 1)); echo "$n" > "$STUB_DIR/calls"
+sd=$(sed -n '/^--session-dir$/{n;p;}' "$STUB_DIR/piargs"); mkdir -p "$sd" && touch "$sd/s.jsonl"
+say() { jq -nc --arg t "$1" '{type:"message_end",message:{role:"assistant",content:[{type:"text",text:$t}]}}'; }
+page=$'| 1. | Alhemo | concizumab-mtci | 12/20/2024 |\n| 2. | Vyloy | zolbetuximab-clzb | 10/18/2024 |\n| 3. | Ojemda | tovorafenib | 4/23/2024 |\n| 4. | Voydeya | danicopan | 3/29/2024 |\n| 5. | Duvyzat | givinostat | 3/21/2024 |\n| 6. | Rezdiffra | resmetirom | 3/14/2024 |'
+row() { echo "| $1 | $2 | $3 | Yes |"; }
+rows="$(row Ojemda tovorafenib 2024-04-23; row Voydeya danicopan 2024-03-29; row Duvyzat givinostat 2024-03-21; row Rezdiffra resmetirom 2024-03-14)"
+if [[ $n == 1 ]]; then
+  jq -nc --arg t "$page" '{type:"tool_execution_end",isError:false,result:{content:[{type:"text",text:$t}]}}'
+  say "## Answer
+Six drugs were approved, and this sentence only makes the stub report long enough to count as a report. $(printf 'filler %.0s' {1..80})
+
+| Brand | Ingredient | Approved | Orphan |
+|---|---|---|---|
+$(row '**Alhemo**' tirzepatide 2024-12-20)
+$(row Vyloy ormeloxifene 2024-10-18)
+$rows
+
+## Not verified
+None.
+
+## Notes
+The end."
+elif [[ "$STUB" == table-dead ]]; then exit 1
+else say "$(row Alhemo concizumab-mtci 2024-12-20)"; fi
+EOF
+rm -f "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=table run "invented table values -> 0" 0 yes r1 solo
+[[ "$(cat "$tmp/calls")" == 2 ]] && grep -qx -- -c "$tmp/piargs" && grep -q 'Alhemo.*tirzepatide' "$tmp/piargs" && grep -q 'concizumab-mtci' "$tmp/piargs" && ! grep -q '^- .*Ojemda' "$tmp/piargs" &&
+  ok "only the doubtful rows go back, with the page's line" || no "table check" "calls $(cat "$tmp/calls")"
+grep -q '^| Alhemo | concizumab-mtci' "$S" && ! grep -q tirzepatide "$S" && ok "the corrected row is in the report" || no "table merge" "$(grep -i alhemo "$S")"
+[[ "$(sed -n '/^## Not verified/,/^## Notes/p' "$S")" == *'- Vyloy: Ingredient "ormeloxifene"'* && "$(tail -1 "$S")" == "The end." ]] && ok "what stays unconfirmed is listed" || no "table note" "$(tail -9 "$S")"
+rm -f "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=table-dead run "a failed correction keeps the report" 0 yes r1 solo
+grep -q '^- .*Alhemo.*tirzepatide' "$S" && ok "and lists both rows" || no "table fallback" "$(tail -9 "$S")"
+cp "$tmp/pi.solo" "$tmp/bin/pi"
 # run-research.sh solo: brief.md in, report.md out; a used run name is refused.
 RR="$(dirname "$DS")/run-research.sh"; mkdir -p runs/r2; echo "Q?" > runs/r2/brief.md; rm -f "$tmp/calls"
 STUB=solo bash "$RR" solo r2 >/dev/null; out=$(WAIT_S=30 bash "$RR" wait r2 | tail -1)

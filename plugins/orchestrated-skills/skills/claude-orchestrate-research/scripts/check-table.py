@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""check-table.py: are the values in a report's tables on the pages the researcher read? Code only, no model.
+
+  check-table.py check REPORT.md LOG.jsonl...            one line per doubtful row + what the pages say; exit 1 if any
+  check-table.py merge REPORT.md REPLY.md                REPORT with the rows of REPLY put in place of the same rows
+  check-table.py note  REPORT.md LOG.jsonl...            REPORT with a list of the values still not found
+
+A long run can outgrow the model's window; its early pages are then summarised and the model may fill the gaps from
+memory (2026-12-29: 26 of 50 drug names in a 111-row table were invented). The pages are still in pi's log.
+A value counts as found when it stands near its row's name (same line in a table, else within NEAR characters).
+Checked: names, dates, identifiers, decimals and numbers from 1000 up. Not checked: yes/no, words of judgement,
+long text, small whole numbers and calculated columns.
+"""
+import json, re, sys, unicodedata
+
+NEAR, MIN_ROWS, MAX_ROWS = 3000, 5, 60
+MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
+MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+SKIP = re.compile(r"not (?:found|given|applicable|available|reported|listed|stated)|none|unknown|n/?a|tbd|yes|no|true|false|priority|standard|-+|\?+")
+CALCULATED = re.compile(r"\b(?:days?|age|diff\w*|total|sum|count|average|mean|ratio of|change|source|link|url|reference|notes?|comment\w*|why|verdict)\b")
+COMMON = set("about after above before below first second third other under since until which where there their these those only with without from into tablet tablets injection capsule capsules sodium chloride acid placebo versus standard priority approved approval months weeks years".split())
+
+
+def norm(t):
+    t = unicodedata.normalize("NFKC", t).lower()
+    t = re.sub(r"[‐‑‒–—−]", "-", t).replace("·", ".").replace("’", "'")
+    t = re.sub(r"[*`\\]", "", t)
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)
+    iso = lambda y, m, d: f"{int(y):04d}-{int(m):02d}-{int(d):02d}"
+    ok = lambda m, d: 1 <= int(m) <= 12 and 1 <= int(d) <= 31
+    t = re.sub(r"(?<![\d/])(\d{1,2})/(\d{1,2})/(20\d\d|19\d\d)(?!\d)", lambda k: iso(k[3], k[1], k[2]) if ok(k[1], k[2]) else k[0], t)
+    t = re.sub(r"(?<!\d)((?:19|20)\d\d)([01]\d)([0-3]\d)(?!\d)", lambda k: iso(k[1], k[2], k[3]) if ok(k[2], k[3]) else k[0], t)
+    t = re.sub(rf"\b{MON}\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+((?:19|20)\d\d)\b", lambda k: iso(k[3], MONTHS[k[1]], k[2]), t)
+    return re.sub(rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?{MON},?\s+((?:19|20)\d\d)\b", lambda k: iso(k[3], MONTHS[k[2]], k[1]), t)
+
+
+def cells(line):
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def plain(cell):
+    cell = re.sub(r"\[([^\]]*)\]\([^)]*\)+", r"\1", cell)
+    return re.sub(r"<[^>]*>|https?://\S+", " ", cell).strip()
+
+
+def is_row(line):
+    return line.lstrip().startswith("|")
+
+
+def label(cs):
+    """(index, text) of the cell that names the row: the first one that isn't just a running number."""
+    for i, c in enumerate(cs[:2]):
+        t = re.sub(r"\s*[(\[].*", "", norm(plain(c))).strip(" .:")
+        if re.search(r"[a-z]", t) or re.search(r"\d{4}", t):
+            return i, t
+    return 0, ""
+
+
+def tables(text):
+    """-> [(header cells, [(line number, cells)])]"""
+    out, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        if is_row(lines[i]) and i + 1 < len(lines) and re.fullmatch(r"\s*\|?[\s:|-]*-[\s:|-]*", lines[i + 1]):
+            head, rows, j = cells(lines[i]), [], i + 2
+            while j < len(lines) and is_row(lines[j]):
+                rows.append((j, cells(lines[j]))); j += 1
+            out.append((head, rows)); i = j
+        else:
+            i += 1
+    return out
+
+
+def atoms(cell):
+    """The checkable values of a cell, normalised."""
+    t = norm(plain(cell)).strip(" .")
+    if not t or SKIP.fullmatch(re.sub(r"\s*\(.*", "", t)) or t.startswith("not "):
+        return []
+    dates = re.findall(r"\d{4}-\d\d-\d\d", t)
+    rest = re.sub(r"\d{4}-\d\d-\d\d", " ", t)
+    nums = [n for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)*(?![\w]|\.\d)", rest) if "." in n or int(n) >= 1000]
+    ids = re.findall(r"\b(?:nct|cve-\d{4}-|cwe-)\d+\b", rest)
+    words = [w for w in re.findall(r"[a-z][a-z']{4,}", re.sub(r"\([^)]*\)", " ", rest)) if w not in COMMON]
+    if len(re.findall(r"[a-z]+", rest)) > 6:
+        words = []
+    return dates + nums + ids + ([max(words, key=len)] if words else [])
+
+
+def loose(term):
+    """A name as a pattern: spaces and hyphens are the same thing."""
+    return r"(?<![a-z0-9])" + r"[\s-]*".join(re.escape(p) for p in re.split(r"[\s-]+", term) if p) + r"(?![a-z0-9]|\.\d)"
+
+
+class Pages:
+    def __init__(self, logs):
+        seen, self.pages = set(), []
+        for log in logs:
+            for line in open(log, encoding="utf-8", errors="replace"):
+                if not line.startswith('{"type":"tool_execution_end"'):
+                    continue
+                try:
+                    e = json.loads(line)
+                    t = "\n".join(c.get("text", "") for c in e["result"]["content"] if c.get("type") == "text")
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if not e.get("isError") and t not in seen:
+                    seen.add(t); self.pages.append(norm(t))
+        self.memo = {}
+
+    def around(self, name):
+        """Every passage near this name: its own line in a table, else NEAR characters each way."""
+        if name not in self.memo:
+            rx, out = re.compile(loose(name)), []
+            for p in self.pages:
+                last = -1
+                for m in rx.finditer(p):
+                    a, b = p.rfind("\n", 0, m.start()) + 1, p.find("\n", m.end())
+                    b = len(p) if b < 0 else b
+                    if p.count("|", a, b) < 2 or b - a > NEAR:
+                        if m.start() < last:       # inside the passage already taken
+                            continue
+                        a, b = max(0, m.start() - NEAR), m.end() + NEAR
+                        last = m.start() + NEAR // 2
+                    out.append((p[a:b], m.start() - a))
+            self.memo[name] = out
+        return self.memo[name]
+
+
+def has(passages, value):
+    rx = re.compile(loose(value) if not value[0].isdigit() else r"(?<![\d.])" + re.escape(value) + r"0*(?!\d|\.\d)")
+    return any(rx.search(t) for t, _ in passages)
+
+
+def check(report, pages):
+    """-> [(line number, row name, [(column, cell)], hint)], for tables of MIN_ROWS rows and more"""
+    bad = []
+    for head, rows in tables(report):
+        if len(rows) < MIN_ROWS:
+            continue
+        for no, cs in rows:
+            at, name = label(cs)
+            if len(name) < 3:
+                continue
+            near = pages.around(name)
+            ids = [x for c in cs[at + 1:] for x in re.findall(r"(?<![\w.])\d{5,}(?![\w.])|\bnct\d+|\bcve-\d+-\d+", norm(plain(c)))]
+            more = [p for x in ids if has(near, x) for p in pages.around(x)]
+            if not near and sum(bool(atoms(c)) for c in cs[at + 1:]) < 2:
+                continue        # a "not found" row, or a table of properties whose labels are the report's own
+            wrong = []
+            for i, c in enumerate(cs):
+                col = norm(plain(head[i])) if i < len(head) else ""
+                if i <= at or CALCULATED.search(col):
+                    continue
+                if any(not has(near, v) and not has(more, v) for v in atoms(c)):
+                    wrong.append((plain(head[i]) if i < len(head) else "?", plain(c)))
+            if wrong:
+                bad.append((no, plain(cs[at]), wrong, hint(near)))
+    return bad
+
+
+def hint(near):
+    """The most telling passage: a table line if there is one, else the text around the name."""
+    rows = [t for t, _ in near if t.count("|") >= 2 and len(t) < 600]
+    if rows:
+        return " / ".join(dict.fromkeys(r.strip() for r in rows[:3]))
+    return re.sub(r"\s+", " ", " … ".join(t[max(0, k - 60):k + 240] for t, k in near[:2]))
+
+
+def merge(report, reply):
+    lines, new = report.splitlines(), {}
+    for l in reply.splitlines():
+        if is_row(l):
+            cs = cells(l); new[(len(cs), label(cs)[1])] = l.strip()
+    done = 0
+    for _, rows in tables(report):
+        for no, cs in rows:
+            l = new.get((len(cs), label(cs)[1]))
+            if l and label(cs)[1] and l != lines[no].strip():
+                lines[no] = l; done += 1
+    print(f"{done} rows replaced", file=sys.stderr)
+    return "\n".join(lines) + "\n"
+
+
+def note(report, bad):
+    if not bad:
+        return report
+    text = ["", "**Automatic check.** These table values were not found next to their row's name on any page read for this report; check them before use:", ""]
+    text += [f"- {n}: " + "; ".join(f"{c} \"{v}\"" for c, v in w) for _, n, w, _ in bad[:MAX_ROWS]]
+    if len(bad) > MAX_ROWS:
+        text.append(f"- and {len(bad) - MAX_ROWS} more rows")
+    lines = report.rstrip("\n").splitlines()
+    at = next((i for i, l in enumerate(lines) if re.match(r"##+ +not verified", l, re.I)), None)
+    if at is None:
+        lines += ["", "## Not verified"]; end = len(lines)
+    else:
+        end = next((i for i in range(at + 1, len(lines)) if re.match(r"##? ", lines[i])), len(lines))
+        while not lines[end - 1].strip():
+            end -= 1
+    return "\n".join(lines[:end] + text + ([""] if end < len(lines) else []) + lines[end:]) + "\n"
+
+
+def main():
+    if len(sys.argv) < 4 or sys.argv[1] not in ("check", "merge", "note"):
+        sys.exit(__doc__)
+    cmd, report = sys.argv[1], open(sys.argv[2], encoding="utf-8").read()
+    if cmd == "merge":
+        sys.stdout.write(merge(report, open(sys.argv[3], encoding="utf-8").read())); return
+    bad = check(report, Pages(sys.argv[3:]))
+    if cmd == "note":
+        sys.stdout.write(note(report, bad)); return
+    for _, n, w, h in bad[:MAX_ROWS]:
+        print(f"- {n}: " + "; ".join(f"{c} = \"{v}\"" for c, v in w) + (f"\n  pages say: {h}" if h else "\n  this name is on no page you read"))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

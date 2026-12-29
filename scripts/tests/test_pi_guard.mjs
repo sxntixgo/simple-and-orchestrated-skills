@@ -1,5 +1,7 @@
 // The one bash command a pi researcher may run.  node scripts/tests/test_pi_guard.mjs
-import { researchCommand as ok } from "../../plugins/orchestrated-skills/worker/pi-guard.ts";
+import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pages-")), "logs/pages"); process.env.ORCHESTRA_PAGES_DIR = dir;
+const { default: guard, researchCommand: ok } = await import("../../plugins/orchestrated-skills/worker/pi-guard.ts");
 const yes = [`search "a b" --n 5`, `search "it's (new) & <b>; or | c"`, `search 'cost in $'`, `fetch-text https://a.example/x?y=1 --max 100`,
   `fetch-text "https://a.example/?a=1&b=2" --max 8000`, `fetch-text 'https://a.example/?a=1&b=$2' --find "x y"`, ` fetch-media https://a.example/v`];
 const no = [`curl https://a.example`, `search "a" && id`, `search "a"; id`, `search "a" | sh`, `search "$(id)"`, 'search "`id`"', `search a > f`, `search a\nid`,
@@ -7,5 +9,18 @@ const no = [`curl https://a.example`, `search "a" && id`, `search "a"; id`, `sea
   `searchx a`, `search <(id)`, `search $HOME`, `search a\rid`, `search 'a'"$(id)"`, `search "'$(id)'"`];
 const bad = [...yes.filter((c) => !ok.test(c)).map((c) => "refused: " + c), ...no.filter((c) => ok.test(c)).map((c) => "let through: " + c)];
 const t = Date.now(); ok.test("search " + `"a" 'b' c `.repeat(5000) + ";"); if (Date.now() - t > 500) bad.push("slow on a long command");
-console.log(bad.length ? "FAIL " + bad.join("\nFAIL ") : `ok   ${yes.length} allowed, ${no.length} refused`);
+// Pages are saved; the list of them appears only after a summary, right behind it, and stays the same until the next.
+const on = {}; guard({ on: (e, f) => { on[e] = f; } });
+const result = (command, text, isError = false) => on.tool_result({ toolName: "bash", input: { command }, content: [{ type: "text", text }], isError });
+const ctx = { cwd: path.dirname(path.dirname(dir)) }, u = { role: "user", content: "q", timestamp: 1 }, sum = { role: "compactionSummary", summary: "s", timestamp: 2 };
+await result("fetch-text 'https://a.example/list'", "| 1 | Alhemo | concizumab |\n".repeat(80)); await result("search x", "short"); await result("search y", "e".repeat(5000), true);
+if (fs.readdirSync(dir).join() !== "001.txt,index.txt") bad.push("pages saved: " + fs.readdirSync(dir));
+if (await on.context({ messages: [u] }, ctx)) bad.push("list shown without a summary");
+const one = await on.context({ messages: [sum, u] }, ctx); await result("fetch-text https://b.example", "b".repeat(5000)); const two = await on.context({ messages: [sum, u, u] }, ctx);
+const said = one?.messages[1].content[0].text ?? "";
+if (one?.messages.length !== 3 || one.messages[2] !== u || !said.includes("logs/pages/") || !said.includes("001.txt (3k) fetch-text 'https://a.example/list'")) bad.push("list after a summary: " + said);
+if (two?.messages[1].content[0].text !== said) bad.push("the list changed without a new summary");
+if (!(await on.context({ messages: [{ ...sum, summary: "t" }] }, ctx)).messages[1].content[0].text.includes("002.txt")) bad.push("the list isn't renewed");
+fs.rmSync(path.dirname(path.dirname(dir)), { recursive: true });
+console.log(bad.length ? "FAIL " + bad.join("\nFAIL ") : `ok   ${yes.length} allowed, ${no.length} refused, pages listed after a summary`);
 process.exit(bad.length ? 1 : 0);
