@@ -28,6 +28,13 @@ R="runs/$run"; [[ $cmd == solo && -s "$R/brief.md" ]] && mkdir -p "$R/tasks"; [[
 mkdir -p "$R/logs" "$R/findings"
 conc="$(jq -r '.concurrency // 2' runs/config.json 2>/dev/null || echo 2)"
 
+# The name is taken: say so in a way a small model can't take for "it is already under way" (2026-12-29: the same
+# question asked twice in a day; the chat waited for the first run and published its old report as the new one).
+taken() {
+  local i=2; while [[ -e "runs/$run-$i/run.ids" ]]; do i=$((i + 1)); done
+  echo "NOT STARTED: $run is an EARLIER research, not yours. Nothing is running for this question. Do not wait for $run and do not publish it. Now do this: 1. write the brief again with your write tool, to runs/$run-$i/brief.md; 2. run-research.sh solo $run-$i" >&2
+}
+
 case "$cmd" in
   start)
     ids=("$@")
@@ -61,7 +68,7 @@ case "$cmd" in
     ;;
   solo)
     [[ -s "$R/brief.md" ]] || { echo "no $R/brief.md" >&2; exit 2; }
-    [[ ! -e "$R/run.ids" ]] || { echo "run $run already exists: pick another name and write brief.md there" >&2; exit 2; }
+    [[ ! -e "$R/run.ids" ]] || { taken; exit 2; }
     cp "$R/brief.md" "$R/tasks/solo.md"; echo solo > "$R/run.ids"
     nohup bash -c '
       run=$1 D=$2 R=$3; bash "$D" "$run" solo > "$R/dispatch-solo.out" 2>&1; rc=$?
@@ -76,6 +83,7 @@ case "$cmd" in
   publish)
     title="$(tr -d '/\\:"\n' <<<"${1:-}" | sed 's/^[. ]*//; s/ *$//' | cut -c1-100)"; shift || true
     [[ -s "$R/report.md" && -n "$title" ]] || { echo "publish needs $R/report.md and a title" >&2; exit 2; }
+    [[ ! -e "$R/published" ]] || { echo "NOT PUBLISHED: this report was already published as $(cat "$R/published"). If you just published it, go on with your answer. If not, it is an earlier research:" >&2; taken; exit 2; }
     d="$(date +%F)"; out="reports/$d $title.md"; mkdir -p reports
     [[ ! -e "$out" ]] || { echo "$out exists: pick another title" >&2; exit 2; }
     if [[ "$(head -1 "$R/report.md")" != "---" ]]; then   # apps match the copy to its run by bytes: same file in both places
@@ -83,7 +91,7 @@ case "$cmd" in
       { printf -- '---\ntype: research\ntags: [%s]\nupdated: %s\n---\n\n' "$tags" "$d"; cat "$R/report.md"; } > "$R/report.tmp" &&
         mv "$R/report.tmp" "$R/report.md"
     fi
-    cp "$R/report.md" "$out" && echo "PUBLISHED $out"
+    cp "$R/report.md" "$out" && echo "$out" > "$R/published" && echo "PUBLISHED $out"
     ;;
   wait)
     limit="${WAIT_S:-540}"; t=0
