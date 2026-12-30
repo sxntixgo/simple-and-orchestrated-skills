@@ -204,6 +204,11 @@ def note(report, bad):
     text += [f"- {n}: " + "; ".join(f"{c} \"{v}\"" for c, v in w) for _, n, w, _ in bad[:MAX_ROWS]]
     if len(bad) > MAX_ROWS:
         text.append(f"- and {len(bad) - MAX_ROWS} more rows")
+    return insert(report, text)
+
+
+def insert(report, text):
+    """The report with these lines at the end of its "Not verified" part."""
     lines = report.rstrip("\n").splitlines()
     at = next((i for i, l in enumerate(lines) if re.match(r"##+ +not verified", l, re.I)), None)
     if at is None:

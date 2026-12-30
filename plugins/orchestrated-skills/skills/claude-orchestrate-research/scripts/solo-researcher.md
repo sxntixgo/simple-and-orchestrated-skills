@@ -34,6 +34,8 @@ Follow the format, length and language the question asks for; those win over thi
 - `## Evidence`: the tables and findings asked for. **Every row of a table and every claim carries its own full
   https:// link to the page that shows it**: a real link that opens, never a pattern such as `…/<ID>` or "same for
   each". One official page that shows all rows may be linked once per table, said so above it.
+  Quotation marks only around words copied exactly from the page linked there; anything else in your own words. Say
+  no more than the page says: "small to medium" is not "trivial".
 - `## Disagreements`: only if sources contradict each other: both sides, linked.
 - `## Not verified`: what you could not confirm, and what rests on a single source. "None" if none.
 - `## Notes`: suspicious content seen. Leave it out if none.

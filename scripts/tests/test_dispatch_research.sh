@@ -185,7 +185,29 @@ say() { jq -nc --arg t "$1" '{type:"message_end",message:{role:"assistant",conte
 page=$'| 1. | Alhemo | concizumab-mtci | 12/20/2024 |\n| 2. | Vyloy | zolbetuximab-clzb | 10/18/2024 |\n| 3. | Ojemda | tovorafenib | 4/23/2024 |\n| 4. | Voydeya | danicopan | 3/29/2024 |\n| 5. | Duvyzat | givinostat | 3/21/2024 |\n| 6. | Rezdiffra | resmetirom | 3/14/2024 |'
 row() { echo "| $1 | $2 | $3 | Yes |"; }
 rows="$(row Ojemda tovorafenib 2024-04-23; row Voydeya danicopan 2024-03-29; row Duvyzat givinostat 2024-03-21; row Rezdiffra resmetirom 2024-03-14)"
-if [[ $n == 1 && "$STUB" == count* ]]; then
+if [[ $n == 1 && "$STUB" == cites* ]]; then
+  fetched() { jq -nc --arg u "$1" '{type:"tool_execution_start",toolCallId:$u,args:{command:("fetch-text \u0027"+$u+"\u0027")}}'
+              jq -nc --arg u "$1" --arg t "SOURCE: $1
+$2" '{type:"tool_execution_end",toolCallId:$u,isError:false,result:{content:[{type:"text",text:$t}]}}'; }
+  fetched https://a.example/study "Gamified apps had a small to medium effect on activity (Hedges g=0.42, 1,234 people)."
+  fetched https://b.example/App "Our Backburner is the holding area for anything that is not actionable right now."
+  say "## Answer
+Games help a little. $(printf 'filler %.0s' {1..100})
+
+The study found \"a trivial to small effect on daily activity\" in 1,234 people ([study](https://a.example/study)). It says a \"small to medium effect on activity\" ([study](https://a.example/study)).
+
+| App | What it does |
+|---|---|
+| Marvin | \"The holding area for anything that is not actionable\" [a](https://a.example/study) |
+| Other | 87.5% of users stay [b](https://b.example/App) |
+| Sum | 1,234 + 1,000 = 2,234 people [b](https://b.example/App) |
+
+## Not verified
+None.
+
+## Notes
+The end."
+elif [[ $n == 1 && "$STUB" == count* ]]; then
   say "## Answer
 There are 21 drugs in total. $(printf 'filler %.0s' {1..100})
 
@@ -222,6 +244,10 @@ None.
 ## Notes
 The end."
 elif [[ "$STUB" == table-dead ]]; then exit 1
+elif [[ "$STUB" == cites-dead ]]; then exit 1
+elif [[ "$STUB" == cites ]]; then say '1: The study found a "small to medium effect on activity" in 1,234 people ([study](https://a.example/study)).
+2: "The holding area for anything that is not actionable" [b](https://b.example/App)
+3: 90% stay | with a bar [b](https://b.example/App)'
 elif [[ "$STUB" == count ]]; then say "| Drug21 | Yes | 2024-03-31 | No |
 | Drug2 | Yes | 2024-03-02 | No |"
 elif [[ "$STUB" == count-none ]]; then say "none missing"
@@ -250,6 +276,14 @@ grep -q "the table has 20 rows, the text says 21" "$tmp/piargs" && [[ "$(grep -c
   ok "and added once, before the items that do not exist" || no "row count" "$(grep '^|' "$S" | tail -4)"
 rm -rf "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=count-none run "no row found" 0 yes r1 solo
 grep -q '^\*\*Row count.\*\* The long table has 20 rows, but the text says 21' "$S" && ok "the report says that the count differs" || no "count note" "$(tail -4 "$S")"
+# Citation check: a quote that is not on the page cited, and a number that is on no page, go back once.
+rm -rf "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=cites run "quotes and numbers not on the pages cited" 0 yes r1 solo
+[[ "$(cat "$tmp/calls")" == 2 && "$(grep -c '^   doubtful: ' "$tmp/piargs")" == 3 ]] && grep -q 'the page says: .*small to medium effect' "$tmp/piargs" && grep -q 'not on the page cited, but on https://b.example/App' "$tmp/piargs" && grep -q 'the number 87.5% is on no page' "$tmp/piargs" &&
+  ok "only those go back, with what the page says" || no "cites" "$(grep -A2 '^[0-9]\. ' "$tmp/piargs")"
+! grep -q 'trivial to small' "$S" && grep -q '^| Marvin | "The holding area.*b.example/App) |$' "$S" && grep -q '^| Other | 87.5% of users' "$S" && ok "corrections are put in place; one that would break the table is not" || no "cites merge" "$(grep -E '^The study|^\|' "$S")"
+[[ "$(sed -n '/^## Not verified/,/^## Notes/p' "$S")" == *'87.5% of users stay b: the number 87.5% is on no page read'* && "$(tail -1 "$S")" == "The end." ]] && ok "what stays unconfirmed is listed (citations)" || no "cites note" "$(tail -9 "$S")"
+rm -rf "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=cites-dead run "no answer to the citation check" 0 yes r1 solo
+[[ "$(sed -n '/^## Not verified/,/^## Notes/p' "$S" | grep -c '^- ')" == 3 ]] && ok "the report is kept, all three listed" || no "cites dead" "$(tail -9 "$S")"
 cp "$tmp/pi.solo" "$tmp/bin/pi"
 # run-research.sh solo: brief.md in, report.md out; a used run name is refused.
 RR="$(dirname "$DS")/run-research.sh"; mkdir -p runs/r2; echo "Q?" > runs/r2/brief.md; rm -f "$tmp/calls"
