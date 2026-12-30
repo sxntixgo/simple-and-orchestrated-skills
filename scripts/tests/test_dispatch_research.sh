@@ -185,7 +185,17 @@ say() { jq -nc --arg t "$1" '{type:"message_end",message:{role:"assistant",conte
 page=$'| 1. | Alhemo | concizumab-mtci | 12/20/2024 |\n| 2. | Vyloy | zolbetuximab-clzb | 10/18/2024 |\n| 3. | Ojemda | tovorafenib | 4/23/2024 |\n| 4. | Voydeya | danicopan | 3/29/2024 |\n| 5. | Duvyzat | givinostat | 3/21/2024 |\n| 6. | Rezdiffra | resmetirom | 3/14/2024 |'
 row() { echo "| $1 | $2 | $3 | Yes |"; }
 rows="$(row Ojemda tovorafenib 2024-04-23; row Voydeya danicopan 2024-03-29; row Duvyzat givinostat 2024-03-21; row Rezdiffra resmetirom 2024-03-14)"
-if [[ $n == 1 && "$STUB" == blanks ]]; then
+if [[ $n == 1 && "$STUB" == count* ]]; then
+  say "## Answer
+There are 21 drugs in total. $(printf 'filler %.0s' {1..100})
+
+| Brand | Ingredient | Approved | Orphan |
+|---|---|---|---|
+$(for i in {1..20}; do row "Drug$i" Yes "2024-03-$((i + 10))"; done)
+$(row Nodrug "not found" "not found" | sed 's/Yes/not found/')
+
+The end."
+elif [[ $n == 1 && "$STUB" == blanks ]]; then
   say "## Answer
 $(printf 'filler %.0s' {1..100})
 
@@ -212,6 +222,9 @@ None.
 ## Notes
 The end."
 elif [[ "$STUB" == table-dead ]]; then exit 1
+elif [[ "$STUB" == count ]]; then say "| Drug21 | Yes | 2024-03-31 | No |
+| Drug2 | Yes | 2024-03-02 | No |"
+elif [[ "$STUB" == count-none ]]; then say "none missing"
 elif [[ "$STUB" == blanks ]]; then
   say "## Answer
 $(printf 'filler %.0s' {1..100})
@@ -232,6 +245,11 @@ rm -f "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=table-dead run "a failed
 grep -q '^- .*Alhemo.*tirzepatide' "$S" && ok "and lists both rows" || no "table fallback" "$(tail -9 "$S")"
 rm -rf "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=blanks run "a table with many blanks goes back to research" 0 yes r1 solo
 [[ "$(cat "$tmp/calls")" == 3 && "$(tail -1 "$S")" == "Round 3." ]] && ok "until they are filled, twice at most" || no "blanks" "calls $(cat "$tmp/calls"), $(tail -1 "$S")"
+rm -rf "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=count run "a missing row is asked for" 0 yes r1 solo
+grep -q "the table has 20 rows, the text says 21" "$tmp/piargs" && [[ "$(grep -c '^| Drug' "$S")" == 21 && "$(grep -A1 '^| Drug21 ' "$S" | tail -1)" == "| Nodrug"* ]] && ! grep -q "Row count" "$S" &&
+  ok "and added once, before the items that do not exist" || no "row count" "$(grep '^|' "$S" | tail -4)"
+rm -rf "$S" "$tmp/calls" runs/r1/logs/solo.*.jsonl; STUB=count-none run "no row found" 0 yes r1 solo
+grep -q '^\*\*Row count.\*\* The long table has 20 rows, but the text says 21' "$S" && ok "the report says that the count differs" || no "count note" "$(tail -4 "$S")"
 cp "$tmp/pi.solo" "$tmp/bin/pi"
 # run-research.sh solo: brief.md in, report.md out; a used run name is refused.
 RR="$(dirname "$DS")/run-research.sh"; mkdir -p runs/r2; echo "Q?" > runs/r2/brief.md; rm -f "$tmp/calls"

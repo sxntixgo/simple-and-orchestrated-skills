@@ -254,7 +254,15 @@ There is plenty of time. Go on researching those cells, starting with sources th
     (( $(python3 "$checker" blanks "$draft.next" | awk '{n += $1} END {print n + 0}') < before )) || break
     mv "$draft.next" "$draft"; out="$next"
   done
-  doubts="$(python3 "$checker" check "$draft" "$root/$dir/logs/solo".*.jsonl)"; crc=$?
+  # A row left out while the text claims them all (2026-12-29: 110 rows, "111, none omitted"): ask once for what is missing.
+  if rows="$(python3 "$checker" count "$draft")"; then :; elif [[ $? == 1 && -n "$rows" ]] && pi_has_session; then
+    echo "row count: $rows" >&2
+    msg="A script counted your report: $rows (rows of items that do not exist are not counted). Compare the table with the list on the source page, item by item (read the saved page again), and find what is left out. Reply with only the missing rows, each complete, with the same columns as in your table, as Markdown table rows. If no row is missing, reply only: none missing."
+    session_args=(-c); n=$((n + 1)); log="$root/$dir/logs/$id.$n.jsonl"
+    run_researcher; rc=0; final_reply > "$draft.added"
+    added="$(python3 "$checker" add "$draft" "$draft.added")" && is_findings "$added" && { printf '%s\n' "$added" > "$draft"; out="$added"; }
+  fi
+  noted=""; doubts="$(python3 "$checker" check "$draft" "$root/$dir/logs/solo".*.jsonl)"; crc=$?
   if (( crc == 1 )) && [[ -n "$doubts" ]]; then
     echo "table check: $(grep -c '^- ' <<<"$doubts") rows to correct" >&2
     if pi_has_session; then
@@ -269,6 +277,7 @@ For each row take the right value from the passage. If the passage does not sett
       merged="$(python3 "$checker" merge "$draft" "$draft.rows")" && is_findings "$merged" && printf '%s\n' "$merged" > "$draft"
     fi
     noted="$(python3 "$checker" note "$draft" "$root/$dir/logs/solo".*.jsonl)" && is_findings "$noted" && out="$noted"
+  elif (( crc == 0 )); then noted="$(python3 "$checker" note "$draft" "$root/$dir/logs/solo".*.jsonl)" && is_findings "$noted" && out="$noted"
   elif (( crc > 1 )); then echo "table check failed (exit $crc): report left as it is" >&2; fi
 fi
 kill $hb 2>/dev/null; rm -f "$pidf"

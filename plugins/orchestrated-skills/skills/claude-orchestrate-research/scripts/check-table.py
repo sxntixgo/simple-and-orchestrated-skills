@@ -3,6 +3,8 @@
 
   check-table.py check REPORT.md LOG.jsonl...            one line per doubtful row + what the pages say; exit 1 if any
   check-table.py blanks REPORT.md                        long tables with over a tenth of their cells empty, per column; exit 1 if any
+  check-table.py count REPORT.md                         does a long table have as many rows as the text says? exit 1 if not
+  check-table.py add REPORT.md REPLY.md                  REPORT with the rows of REPLY that it doesn't have yet
   check-table.py merge REPORT.md REPLY.md                REPORT with the rows of REPLY put in place of the same rows
   check-table.py note  REPORT.md LOG.jsonl...            REPORT with a list of the values still not found
 
@@ -16,7 +18,7 @@ MIN_ROWS rows, often grids with the items as columns and written while the pages
 """
 import json, re, sys, unicodedata
 
-NEAR, MIN_ROWS, MAX_ROWS, MAX_WORDS = 3000, 12, 60, 12
+NEAR, MIN_ROWS, MAX_ROWS, MAX_WORDS, COUNT_ROWS = 3000, 12, 60, 12, 20
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
 MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 SKIP = re.compile(r"not (?:found|given|applicable|available|reported|listed|stated)|none|unknown|n/?a|tbd|yes|no|true|false|priority|standard|-+|\?+")
@@ -194,9 +196,11 @@ def merge(report, reply):
 
 
 def note(report, bad):
-    if not bad:
+    text = [x for n, _, said in count(report) for x in ("", f"**Row count.** The long table has {n} rows, but the text says {' and '.join(map(str, said))}: a row may be missing.")]
+    if not bad and not text:
         return report
-    text = ["", "**Automatic check.** These table values were not found next to their row's name on any page read for this report; check them before use:", ""]
+    if bad:
+        text += ["", "**Automatic check.** These table values were not found next to their row's name on any page read for this report; check them before use:", ""]
     text += [f"- {n}: " + "; ".join(f"{c} \"{v}\"" for c, v in w) for _, n, w, _ in bad[:MAX_ROWS]]
     if len(bad) > MAX_ROWS:
         text.append(f"- and {len(bad) - MAX_ROWS} more rows")
@@ -209,6 +213,61 @@ def note(report, bad):
         while not lines[end - 1].strip():
             end -= 1
     return "\n".join(lines[:end] + text + ([""] if end < len(lines) else []) + lines[end:]) + "\n"
+
+
+VOID = re.compile(r"\W*|\W*(?:not (?:found|verified|known|confirmed|checked|available)|unknown|unverified|n/?a|nf|tbd)\b.{0,25}")
+NUM = r"(?<![\w.,/-])(\d{2,4})(?![\w/%]|[.,]\d|-\d)"
+TOTAL = [re.compile(NUM + r"\W{1,3}(?:[a-z]+\W+){0,3}(?:rows|in total|altogether|in all)\b"),      # "111 rows", "46 drugs in total"
+         re.compile(r"(?<!make the )(?<!makes the )\btotals?\b\W{0,4}(?:[a-z]+\W+){0,4}" + NUM)]      # "Total: 46"; not "would make the total 33"
+
+
+def real(head, rows):
+    """The rows of items that exist: not those with nothing but blanks beside the name (one value at most)."""
+    out = []
+    for no, cs in rows:
+        rest = [c for i, c in enumerate(cs) if i > label(cs)[0]]
+        if sum("http" not in c and bool(VOID.fullmatch(norm(plain(c)).strip())) for c in rest) < max(1, len(rest) - 2):
+            out.append((no, cs))
+    return out
+
+
+def count(report):
+    """-> [(rows, {year: rows}, totals the text gives)] for long tables whose row count the text contradicts: it names a
+    total close to the count (within a tenth), and nowhere the count itself."""
+    prose = "\n".join(l for l in report.splitlines() if not is_row(l))
+    prose = re.sub(r"\d{4}-\d\d-\d\d", " ", norm(re.sub(r"\]\([^)]*\)|https?://\S+", " ", prose)))
+    prose = re.sub(r"\b(?:19|20)\d\d\b", " ", prose)
+    said = {int(n) for rx in TOTAL for n in rx.findall(prose)}
+    out = []
+    for head, rows in tables(report):
+        got = real(head, rows); n = len(got)
+        close = sorted(s for s in said if s != n and abs(s - n) <= max(1, n // 10))
+        if n < COUNT_ROWS or n in said or not close:
+            continue
+        years = {}
+        for _, cs in got:
+            y = next((x[:4] for c in cs for x in re.findall(r"\b(?:19|20)\d\d-\d\d-\d\d\b", norm(plain(c)))), None)
+            if y:
+                years[y] = years.get(y, 0) + 1
+        out.append((n, years, close))
+    return out
+
+
+def add(report, reply):
+    lines = report.splitlines()
+    long = [(h, r) for h, r in tables(report) if len(r) >= MIN_ROWS]
+    if not long:
+        return report
+    head, rows = max(long, key=lambda t: len(t[1]))
+    have, new = {label(cs)[1] for _, cs in rows}, []
+    for l in reply.splitlines():
+        if is_row(l) and not re.fullmatch(r"[\s|:-]+", l):
+            cs = cells(l); name = label(cs)[1]
+            if len(cs) == len(head) and name and name not in have and name != label(head)[1]:
+                have.add(name); new.append(l.strip())
+    at = max(no for no, _ in real(head, rows) or rows) + 1
+    print(f"{len(new)} rows added", file=sys.stderr)
+    return "\n".join(lines[:at] + new + lines[at:]) + "\n"
 
 
 def blanks(report):
@@ -238,11 +297,19 @@ def main():
         for n, e, a, cols in found:
             print(f"{e} of {a} cells in the table of {n} rows: " + ", ".join(f"{c} {k}" for c, k in sorted(cols.items(), key=lambda x: -x[1])))
         sys.exit(1 if found else 0)
-    if len(sys.argv) < 4 or sys.argv[1] not in ("check", "merge", "note"):
+    if len(sys.argv) == 3 and sys.argv[1] == "count":
+        found = count(open(sys.argv[2], encoding="utf-8").read())
+        for n, years, said in found:
+            print(f"the table has {n} rows" + (" (by the first date in each row: " + ", ".join(f"{y}: {k}" for y, k in sorted(years.items())) + ")" if len(years) > 1 else "")
+                  + f", the text says {' and '.join(map(str, said))}")
+        sys.exit(1 if found else 0)
+    if len(sys.argv) < 4 or sys.argv[1] not in ("check", "merge", "add", "note"):
         sys.exit(__doc__)
     cmd, report = sys.argv[1], open(sys.argv[2], encoding="utf-8").read()
     if cmd == "merge":
         sys.stdout.write(merge(report, open(sys.argv[3], encoding="utf-8").read())); return
+    if cmd == "add":
+        sys.stdout.write(add(report, open(sys.argv[3], encoding="utf-8").read())); return
     bad = check(report, Pages(sys.argv[3:]))
     if cmd == "note":
         sys.stdout.write(note(report, bad)); return
