@@ -34,7 +34,8 @@ mkdir -p "$dir/logs" "$dir/findings"
 
 cfg="runs/config.json"
 conf() { [[ -f "$cfg" ]] && jq -r --arg k "$1" '.[$k] // empty' "$cfg" 2>/dev/null; }
-model="$(conf model)";                 model="${model:-atlas/qwen3.8-flash-next}"
+# RA_RESEARCH_MODEL (set per turn by an app for its user, e.g. research-app's model setting) wins over the config.
+model="${RA_RESEARCH_MODEL:-$(conf model)}"; model="${model:-atlas/qwen3.8-flash-next}"
 concurrency="$(conf concurrency)";     concurrency="${concurrency:-2}"
 timeout_min="$(conf task_timeout_min)"; timeout_min="${timeout_min:-90}"
 solo=0; if [[ "$id" == solo ]]; then solo=1; timeout_min="$(conf solo_timeout_min)"; timeout_min="${timeout_min:-100}"; fi

@@ -142,6 +142,11 @@ for want in pi-guard.ts worker-research --no-approve "read,bash,grep,find,ls"; d
 done
 grep -q "^@.*/runs/r1/tasks/T1.md$" "$tmp/piargs" && ok "pi gets the task file" || no "pi task" "no @task arg"
 grep -qx -- -c "$tmp/piargs" && no "pi first run" "resumes a session" || ok "pi first run starts fresh"
+grep -A1 -x -- --model "$tmp/piargs" | grep -qx atlas/qwen3.8-flash-next && ok "pi uses the default model" || no "pi model" "$(grep -A1 -x -- --model "$tmp/piargs")"
+rm -rf runs/r1/logs "$F"
+RA_RESEARCH_MODEL=atlas/qwen4-35b-a3b STUB=answer run "RA_RESEARCH_MODEL -> 0" 0 yes
+grep -A1 -x -- --model "$tmp/piargs" | grep -qx atlas/qwen4-35b-a3b && ok "RA_RESEARCH_MODEL wins over the config" ||
+  no "RA_RESEARCH_MODEL" "$(grep -A1 -x -- --model "$tmp/piargs")"
 STUB=answer run "implementer pi --continue -> 0" 0 yes r1 T1 --continue
 grep -qx -- -c "$tmp/piargs" && grep -q "Notes from review" "$tmp/piargs" && ok "pi --continue resumes its session" ||
   no "pi --continue" "no -c / review message"
