@@ -300,6 +300,12 @@ out=$(bash "$RR" publish r2 'A/B: "x" title' health news); P="reports/$(date +%F
 bash "$RR" publish r2 'AB x title' >/dev/null 2>&1; [[ $? == 2 ]] && ok "publish never overwrites" || no "publish twice" "accepted"
 err=$(bash "$RR" publish r2 'Another title' 2>&1); [[ $? == 2 && "$err" == *"already published as $P"* && ! -e "reports/$(date +%F) Another title.md" ]] && ok "an old report is not published again" || no "publish again" "$err"
 mkdir -p runs/r2-2; touch runs/r2-2/run.ids
+# --from: the researcher gets the earlier report without its frontmatter, and is asked for a complete new version
+mkdir -p runs/r5; echo "you missed X" > runs/r5/brief.md; printf -- '---\ntype: research\n---\n\n## Answer\nOld\n\n---\n\nrest\n' > runs/r2/report.md.bak; cp runs/r2/report.md runs/r2/report.keep; cp runs/r2/report.md.bak runs/r2/report.md
+STUB=solo bash "$RR" solo r5 --from r2 >/dev/null; WAIT_S=30 bash "$RR" wait r5 >/dev/null; T=runs/r5/tasks/solo.md
+grep -q "you missed X" $T && grep -q "complete" $T && grep -qx Old $T && grep -qx rest $T && ! grep -q "type: research" $T && ! grep -q "earlier-report" runs/r5/brief.md && ok "solo --from hands over the earlier report" || no "solo --from" "$(cat $T)"
+mv runs/r2/report.keep runs/r2/report.md; rm runs/r2/report.md.bak; mkdir -p runs/r6; echo q > runs/r6/brief.md
+for bad in "" nope r6 ../r2 "r2/../r2"; do out=$(bash "$RR" solo r6 --from "$bad" 2>&1); [[ $? == 2 && "$out" == "NOT STARTED"* && ! -e runs/r6/run.ids ]] && ok "solo --from '$bad' refused" || no "solo --from '$bad'" "$out"; done
 err=$(bash "$RR" solo r2 2>&1); [[ $? == 2 && "$err" == "NOT STARTED"*"runs/r2-3/brief.md"*"solo r2-3" ]] && ok "solo refuses a used run and names a free one" || no "solo reuse" "$err"
 out=$(WAIT_S=20 bash "$RR" wait r2); [[ "$out" == *"draft=yes running=0" && "$out" != *"stopped without"* ]] && ok "a second wait shows the report again" || no "second wait" "$out"
 # A working researcher says so (a chat once took the silence for a stall); a dead one ends the wait.
