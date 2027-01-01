@@ -306,6 +306,15 @@ STUB=solo bash "$RR" solo r5 --from r2 >/dev/null; WAIT_S=30 bash "$RR" wait r5 
 grep -q "you missed X" $T && grep -q "complete" $T && grep -qx Old $T && grep -qx rest $T && ! grep -q "type: research" $T && ! grep -q "earlier-report" runs/r5/brief.md && ok "solo --from hands over the earlier report" || no "solo --from" "$(cat $T)"
 mv runs/r2/report.keep runs/r2/report.md; rm runs/r2/report.md.bak; mkdir -p runs/r6; echo q > runs/r6/brief.md
 for bad in "" nope r6 ../r2 "r2/../r2"; do out=$(bash "$RR" solo r6 --from "$bad" 2>&1); [[ $? == 2 && "$out" == "NOT STARTED"* && ! -e runs/r6/run.ids ]] && ok "solo --from '$bad' refused" || no "solo --from '$bad'" "$out"; done
+# Files a user attached, and files only: both reach the task; files only leaves the researcher no command tool.
+up="$tmp/up"; mkdir -p "$up" runs/r7 runs/r8 runs/r9; echo q | tee runs/r7/brief.md runs/r8/brief.md > runs/r9/brief.md; echo '- /x/1.txt: "a.pdf" (PDF, 5 characters)' > "$up/index.md"
+RA_CHAT_FILES="$up" STUB=solo bash "$RR" solo r7 >/dev/null; WAIT_S=30 bash "$RR" wait r7 >/dev/null; T=runs/r7/tasks/solo.md
+grep -qF '"a.pdf"' $T && ! grep -q "## Files only" $T && grep -qx read,bash,grep,find,ls "$tmp/piargs" && ok "attached files are in the task" || no "attached files" "$(cat $T)"
+RA_CHAT_FILES="$up" RA_NO_WEB=1 STUB=solo bash "$RR" solo r8 >/dev/null; WAIT_S=30 bash "$RR" wait r8 >/dev/null
+grep -q "## Files only" runs/r8/tasks/solo.md && grep -qx read,grep,find,ls "$tmp/piargs" && ok "files only: no command tool" || no "files only" "$(cat "$tmp/piargs")"
+RA_CHAT_FILES= STUB=solo bash "$RR" solo r9 >/dev/null; WAIT_S=30 bash "$RR" wait r9 >/dev/null; [[ "$(cat runs/r9/tasks/solo.md)" == q ]] && ok "no files, no section" || no "no files" "$(cat runs/r9/tasks/solo.md)"
+mkdir -p runs/r10/tasks; cp runs/r1/tasks/T1.md runs/r10/tasks/; out=$(RA_NO_WEB=1 bash "$RR" start r10 2>&1); [[ $? == 2 && "$out" == "NOT STARTED"* ]] && ok "files only refuses start" || no "files only start" "$out"
+out=$(RA_NO_WEB=1 RA_RESEARCH_IMPLEMENTER=opencode bash "$DS" r1 T1 2>/dev/null); [[ $? == 2 ]] && ok "files only refuses opencode" || no "files only opencode" "$out"
 err=$(bash "$RR" solo r2 2>&1); [[ $? == 2 && "$err" == "NOT STARTED"*"runs/r2-3/brief.md"*"solo r2-3" ]] && ok "solo refuses a used run and names a free one" || no "solo reuse" "$err"
 out=$(WAIT_S=20 bash "$RR" wait r2); [[ "$out" == *"draft=yes running=0" && "$out" != *"stopped without"* ]] && ok "a second wait shows the report again" || no "second wait" "$out"
 # A working researcher says so (a chat once took the silence for a stall); a dead one ends the wait.

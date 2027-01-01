@@ -28,5 +28,23 @@ const h = {}, levels = []; guard({ on: (e, f) => { h[e] = f; }, setThinkingLevel
 const asked = []; for (let r = 1; r <= 8; r++) { if ((await h.context({ messages: [u] }))?.messages[1].content[0].text.startsWith(`Checkpoint after ${r - 1} rounds`)) asked.push(r); await h.turn_end(); }
 if (asked.join() !== "4,7" || levels.join() !== "off,off,medium,off,off,medium,off,off") bad.push(`checkpoints at ${asked}, levels ${levels}`);
 process.env.ORCHESTRA_THINK_ROUNDS = ""; const none = {}; guard({ on: (e, f) => { none[e] = f; } }); if (none.turn_end || none.context) bad.push("checkpoints without the setting");
-console.log(bad.length ? "FAIL " + bad.join("\nFAIL ") : `ok   ${yes.length} allowed, ${no.length} refused, pages listed after a summary, thinking at checkpoints`);
+// An app's chats share a workspace: only the run's folder and the chat's own files open; files only means no command at all.
+const ws = fs.mkdtempSync(path.join(os.tmpdir(), "chats-")), run = path.join(ws, "runs/r1"), mine = path.join(ws, "up/c1"), his = path.join(ws, "up/c2");
+for (const d of [run, mine, his]) fs.mkdirSync(d, { recursive: true });
+fs.writeFileSync(path.join(his, "b.txt"), "x"); fs.symlinkSync(path.join(his, "b.txt"), path.join(run, "link"));
+const g = {}; guard({ on: (e, f) => { g[e] = f; } });
+const blocked = async (toolName, input) => !!(await g.tool_call({ toolName, input }, { cwd: run }))?.block;
+const want = async (b, toolName, input) => { if (await blocked(toolName, input) !== b) bad.push(`${b ? "let through" : "refused"}: ${toolName} ${JSON.stringify(input)} files=${process.env.RA_CHAT_FILES} noweb=${process.env.RA_NO_WEB}`); };
+await want(false, "read", { path: "../r2/report.md" }); // no app, no limit
+for (const files of [mine, ""]) {
+  process.env.RA_CHAT_FILES = files;
+  for (const p of [his + "/b.txt", "../r2/x", "link", "~/x", "@../r2/x", "file:///etc/passwd", "..", mine + "2/x", mine + "/../c2/b.txt"]) await want(true, "read", { path: p });
+  for (const p of ["logs/pages/001.txt", ".", run + "/brief.md"]) await want(false, "read", { path: p });
+  await want(files === "", "read", { path: mine + "/a.txt" }); await want(true, "ls", { path: ws }); await want(false, "grep", { pattern: "x" });
+  for (const c of ["fetch-text runs/r2/x", "fetch-text --max 5 'x'", "fetch-text https://a.example /x", "fetch-text --find https://a.example /x"]) await want(true, "bash", { command: c });
+  for (const c of ["search x", "fetch-text 'https://a.example/?a=1' --max 5 --find \"a b\"", "fetch-text --browser https://a.example"]) await want(false, "bash", { command: c });
+}
+process.env.RA_NO_WEB = "1"; for (const c of ["search x", "fetch-text https://a.example", "fetch-media https://a.example"]) await want(true, "bash", { command: c });
+fs.rmSync(ws, { recursive: true });
+console.log(bad.length ? "FAIL " + bad.join("\nFAIL ") : `ok   ${yes.length} allowed, ${no.length} refused, pages listed after a summary, thinking at checkpoints, only the chat's files open`);
 process.exit(bad.length ? 1 : 0);

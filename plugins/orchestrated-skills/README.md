@@ -40,6 +40,7 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.17.0** (2027-01-01) — files a user attached to a chat (research-app): `run-research.sh solo` lists the ones in `RA_CHAT_FILES` in the task, and `pi-guard.ts` then opens only the run's folder and that one. `RA_NO_WEB=1` answers from them alone: the researcher gets no command tool, `start` and other implementers refuse.
 - **0.16.0** (2027-01-01) — `run-research.sh solo <run> --from <earlier run>` gives the researcher the earlier report and asks for a complete new version of it (a follow-up "you missed X" had produced a separate report about X only).
 - **0.15.2** (2026-12-31) — `dispatch-research.sh` takes the researchers' model from `RA_RESEARCH_MODEL` (set per turn by an app for its user, e.g. research-app's model setting) over `runs/config.json`.
 - **0.15.1** (2026-12-29) — `run-research.sh`: a run name that is taken gets a clear "NOT STARTED" with a free name, and a report is published only once (the same question asked twice in a day had returned the first report as the new one).

@@ -51,6 +51,12 @@ case "$implementer" in
       export ORCHESTRA_PI_ROLE=researcher ;;
   *) die 2 "unknown implementer '$implementer' (opencode or pi)" ;;
 esac
+# RA_NO_WEB=1 (set by an app): no web for this run. Only pi can be held to it: it then has no tool but reading files.
+pi_tools=read,bash,grep,find,ls
+if [[ "${RA_NO_WEB:-}" == 1 ]]; then
+  [[ $implementer == pi ]] || die 2 "RA_NO_WEB needs implementer pi"
+  pi_tools=read,grep,find,ls
+fi
 (( ! solo )) || [[ $implementer == pi && -f "$plugin/skills/claude-orchestrate-research/scripts/solo-researcher.md" ]] || die 2 "solo needs implementer pi"
 
 # Slots: pid file "<pid> <where>", touched every heartbeat_s. Same place → kill -0 decides; from
@@ -162,7 +168,7 @@ run_researcher() {  # one run into $log; sets rc
   if [[ $implementer == pi ]]; then
     ( cd "$root/$dir" && exec ${tmo[@]+"${tmo[@]}"} "$pi_bin" --mode json --no-approve --no-extensions \
       -e "$plugin/worker/pi-guard.ts" --no-skills ${pi_skill[@]+"${pi_skill[@]}"} --no-mcp \
-      --no-prompt-templates --no-themes --tools read,bash,grep,find,ls --append-system-prompt "$pi_rules" \
+      --no-prompt-templates --no-themes --tools "$pi_tools" --append-system-prompt "$pi_rules" \
       --session-dir "$pi_sessions" ${pi_think[@]+"${pi_think[@]}"} --name "research $run/$id#$n" --model "$model" \
       ${session_args[@]+"${session_args[@]}"} "@$task" "$msg" ) < /dev/null > "$log" 2>&1
     rc=$(pi_rc "$log" $?)

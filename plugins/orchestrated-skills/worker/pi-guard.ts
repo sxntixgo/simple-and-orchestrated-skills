@@ -7,6 +7,10 @@
  * redirection or substitution); no writes at all; no .env reads (.env.example is fine).
  * A blocked call returns its reason to the model, which goes on.
  *
+ * With RA_CHAT_FILES set (even empty; an app that keeps several chats in one workspace does), files are read only in the
+ * run's own folder and in that one, the files attached to this chat: not in other chats' runs and files. With
+ * RA_NO_WEB=1 no command runs at all: search and fetch-text are the way to the web.
+ *
  * With ORCHESTRA_PAGES_DIR set (solo researchers) every page read is also saved there, by this code and not by the
  * model. When pi has summarised the session to make room, the model gets the list of those files: a summary keeps
  * the story but drops table rows, and the model then filled them in from memory (2026-12-29).
@@ -26,6 +30,28 @@ export const researchCommand = /^[ \t]*(search|fetch-text|fetch-media)[ \t](?:[^
 function isEnvFile(p: string): boolean {
 	const base = path.basename(p);
 	return (base === ".env" || base.startsWith(".env.")) && base !== ".env.example";
+}
+
+function real(p: string): string {
+	try { return fs.realpathSync(p); } catch { return path.resolve(p); }
+}
+
+/** May p be read from cwd when only cwd and the chat's files (may be "") are open? */
+export function mayRead(p: string, cwd: string, files: string): boolean {
+	if (/^(~|@|file:)/.test(p.trim())) return false; // forms the tools expand themselves
+	const at = real(path.resolve(cwd, p));
+	return [cwd, files].some((d) => d !== "" && (at === real(d) || at.startsWith(real(d) + path.sep)));
+}
+
+/** Does this fetch-text command ask for a file instead of web addresses? */
+export function fetchesFile(command: string): boolean {
+	const words = (command.match(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g) ?? []).map((w) => w.replace(/['"]/g, ""));
+	if (words.shift() !== "fetch-text") return false;
+	for (let i = 0; i < words.length; i++) {
+		if (["--max", "--offset", "--find"].includes(words[i])) i++;
+		else if (!words[i].startsWith("--") && !/^https?:\/\//i.test(words[i])) return true;
+	}
+	return false;
 }
 
 const MIN_PAGE = 1500; // characters; shorter results are errors and "no results"
@@ -88,6 +114,13 @@ export default function (pi: ExtensionAPI) {
 	}
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input as Record<string, unknown>;
+		const files = process.env.RA_CHAT_FILES;
+		if (event.toolName === "bash" && process.env.RA_NO_WEB === "1") {
+			return { block: true, reason: "Files only: no web for this question. Read the attached files." };
+		}
+		if (event.toolName === "bash" && files !== undefined && fetchesFile(String(input.command ?? ""))) {
+			return { block: true, reason: "fetch-text is for web addresses here. Open files with the read tool." };
+		}
 		if (event.toolName === "bash") {
 			if (researchCommand.test(String(input.command ?? ""))) return undefined;
 			return { block: true, reason: "Researchers may run only one plain search, fetch-text or fetch-media command per call (no pipes, ;, && or redirects). Put a web address in single quotes." };
@@ -97,6 +130,9 @@ export default function (pi: ExtensionAPI) {
 		}
 		const p = input.path ?? input.file_path;
 		if (typeof p !== "string") return undefined;
+		if (files !== undefined && !mayRead(p, ctx.cwd, files)) {
+			return { block: true, reason: `${p}: only this run's folder and the files attached to this chat can be read` };
+		}
 		const rel = path.relative(ctx.cwd, path.resolve(ctx.cwd, p));
 		if (isEnvFile(rel)) return { block: true, reason: `${p}: .env files are not readable` };
 		return undefined;
