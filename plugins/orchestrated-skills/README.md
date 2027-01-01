@@ -40,6 +40,7 @@ an edit mid-run crashed live dispatchers with a syntax error.) New dispatches us
 writer's test run go through it. See `contract.md`.
 
 ## Changelog
+- **0.15.2** (2026-12-31) — `dispatch-research.sh` takes the researchers' model from `RA_RESEARCH_MODEL` (set per turn by an app for its user, e.g. research-app's model setting) over `runs/config.json`.
 - **0.15.1** (2026-12-29) — `run-research.sh`: a run name that is taken gets a clear "NOT STARTED" with a free name, and a report is published only once (the same question asked twice in a day had returned the first report as the new one).
 - **0.15.0** (2026-12-29) — solo research: citation check (`check-cites.py`): quotes must stand on the page cited, percentages, decimals and big numbers on a page that was read; the rest goes back once, passage by passage, and what stays unconfirmed is listed under "Not verified".
 - **0.14.1** (2026-12-29) — solo research: a table of 20+ rows whose row count differs from the total in the text (110 rows, "111, none omitted") goes back once for the missing rows; a difference that stays is stated under "Not verified".
